@@ -22,7 +22,11 @@ enum ReminderLeadTime: Int, CaseIterable {
 enum ReminderStyle: String, CaseIterable, Identifiable {
     case classic = "Classic"
     case glassmorphism = "Glassmorphism"
-    
+    case sunset = "Sunset"
+    case neon = "Neon"
+    case ocean = "Ocean"
+    case paper = "Paper"
+
     var id: String { rawValue }
 }
 

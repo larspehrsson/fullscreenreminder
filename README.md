@@ -2,17 +2,49 @@
 
 A macOS menu bar application that reminds you about upcoming meetings from your calendar. It's designed to grab your attention by showing a full-screen reminder, ensuring you never miss a meeting again.
 
+![The full-screen reminder (Glassmorphism theme)](docs/screenshots/reminder-glassmorphism.png)
+
+## Who it's for
+
+The usual meeting notification is a small banner in the corner of the screen that slides away after a few seconds. If you are deep in focus, it is easy to miss, and just as easy to dismiss on reflex and forget a moment later.
+
+That happens to everyone, but it is especially common for people with **ADHD** or **autism**, where hyperfocus, time blindness and switching between tasks can make a passing banner almost invisible. The result is the same each time: you look up and the meeting started ten minutes ago.
+
+FullscreenReminder takes the whole screen instead. It can't slide out of view, it tells you how long until the meeting starts, and the button to join is right there. You decide what happens next: join, snooze for a few minutes, or dismiss it on purpose.
+
 ## Features
 
-- **Menu Bar Integration:** See your next meeting at a glance in the menu bar.
-- **Full-Screen Reminders:** Get intrusive, full-screen reminders for your meetings.
-- **Customizable Reminder Times:** Choose how far in advance you want to be reminded.
+- **Full-Screen Reminders:** A reminder that covers the screen, so it can't be overlooked.
+- **Customizable Reminder Times:** 1, 5 and/or 15 minutes before the meeting.
+- **Join in One Click:** Join the meeting (Google Meet links and meeting URLs) straight from the reminder or the menu.
+- **Snooze:** Bring the reminder back a few minutes later, but never after the meeting has started.
+- **Themes:** Six looks for the reminder, from calm to loud (see below).
+- **Menu Bar Integration:** See your next meeting at a glance in the menu bar, and the coming days' meetings in a list.
 - **Calendar Integration:** Works with the macOS Calendar app and any calendars you have connected to it.
-- **Meeting Details:** Quickly see the title, time, and a link to join the meeting.
 
-## Demo
+## Screenshots
 
-![Demo](demo.png)
+### Reminder themes
+
+Pick a theme under **Settings → Reminder Style**; the eye button next to it shows a preview.
+
+| Glassmorphism (default) | Classic |
+| --- | --- |
+| ![Glassmorphism](docs/screenshots/reminder-glassmorphism.png) | ![Classic](docs/screenshots/reminder-classic.png) |
+| **Sunset** | **Neon** |
+| ![Sunset](docs/screenshots/reminder-sunset.png) | ![Neon](docs/screenshots/reminder-neon.png) |
+| **Ocean** | **Paper** |
+| ![Ocean](docs/screenshots/reminder-ocean.png) | ![Paper](docs/screenshots/reminder-paper.png) |
+
+Glassmorphism and Classic show a blurred, darkened view of your desktop behind the reminder; the other themes cover it completely. Paper is a light theme, for anyone who finds dark, high-contrast screens too intense.
+
+### Meetings in the menu bar
+
+Click the menu bar item to see today's and the coming days' meetings, join one, or search them.
+
+<img src="docs/screenshots/meetings.png" alt="Meetings list" width="360">
+
+The screenshots use made-up meetings.
 
 ## Resetting Preferences
 

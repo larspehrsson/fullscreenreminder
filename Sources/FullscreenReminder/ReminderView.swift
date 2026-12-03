@@ -38,8 +38,8 @@ struct ReminderView: View {
             switch style {
             case .classic:
                 classicBody
-            case .glassmorphism:
-                glassmorphismBody
+            case .glassmorphism, .sunset, .neon, .ocean, .paper:
+                themedBody(ReminderTheme.theme(for: style))
             }
         }
         .onAppear {
@@ -63,16 +63,13 @@ struct ReminderView: View {
         }
     }
 
-    var glassmorphismBody: some View {
-        ZStack {
-            // Background
-            VisualEffectView(material: .hudWindow, blendingMode: .behindWindow)
+    /// The layout shared by Glassmorphism and the other themes; `theme` supplies backdrop and colours.
+    func themedBody(_ theme: ReminderTheme) -> some View {
+        let infoColor = isInProgress ? theme.inProgressColor : theme.upcomingColor
+        return ZStack {
+            theme.background
                 .edgesIgnoringSafeArea(.all)
-            
-            // Contrast Overlay
-            Color.black.opacity(0.5)
-                .edgesIgnoringSafeArea(.all)
-            
+
             // Content
             VStack(spacing: 32) {
                 // Header: Icon
@@ -88,15 +85,15 @@ struct ReminderView: View {
                 // Main Info
                 VStack(spacing: 12) {
                     Text(event.title)
-                        .font(.system(size: 42, weight: .bold, design: .default))
+                        .font(.system(size: 42, weight: .bold, design: theme.titleDesign))
                         .multilineTextAlignment(.center)
-                        .foregroundColor(.white)
-                        .shadow(radius: 2)
+                        .foregroundColor(theme.titleColor)
+                        .shadow(color: theme.glowColor ?? .black.opacity(0.33), radius: theme.glowColor == nil ? 2 : 14)
                         .padding(.horizontal)
 
                     Text(timeRange)
                         .font(.system(size: 24, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.9))
+                        .foregroundColor(theme.secondaryColor)
                 }
 
                 // Countdown / Status
@@ -108,25 +105,26 @@ struct ReminderView: View {
                         .padding(.vertical, 10)
                         .background(
                             Capsule()
-                                .fill(Color.black.opacity(0.4))
+                                .fill(theme.pillFill)
                         )
                         .overlay(
                             Capsule()
-                                .stroke(infoColor.opacity(0.5), lineWidth: 1)
+                                .stroke(infoColor.opacity(theme.glowColor == nil ? 0.5 : 0.9), lineWidth: theme.glowColor == nil ? 1 : 2)
                         )
+                        .shadow(color: theme.glowColor == nil ? .clear : infoColor.opacity(0.8), radius: 12)
                 }
 
                 // Actions
                 HStack(spacing: 24) {
                     if let url = event.url {
-                        ActionButton(title: "Join Meeting", icon: "video.fill", color: .green) {
+                        ActionButton(title: "Join Meeting", icon: "video.fill", color: .green, fillOpacity: theme.buttonOpacity) {
                             NSWorkspace.shared.open(url)
                             closeWindow()
                         }
                     }
                     
                     if let googleMeetURL = googleMeetURL(from: event) {
-                        ActionButton(title: isShiftPressed ? "Automatically join" : "Join Google Meet", icon: "video.circle.fill", color: .blue) {
+                        ActionButton(title: isShiftPressed ? "Automatically join" : "Join Google Meet", icon: "video.circle.fill", color: .blue, fillOpacity: theme.buttonOpacity) {
                             if isShiftPressed {
                                 scheduleAutoJoin(googleMeetURL)
                             } else {
@@ -137,13 +135,13 @@ struct ReminderView: View {
                     }
 
                     if canSnooze {
-                        ActionButton(title: snoozeLabel, icon: "zzz", color: .orange) {
+                        ActionButton(title: snoozeLabel, icon: "zzz", color: .orange, fillOpacity: theme.buttonOpacity) {
                             snoozeReminder()
                             closeWindow()
                         }
                     }
 
-                    ActionButton(title: isShiftPressed ? "Dismiss All" : "Dismiss", icon: "xmark", color: .gray) {
+                    ActionButton(title: isShiftPressed ? "Dismiss All" : "Dismiss", icon: "xmark", color: .gray, fillOpacity: theme.buttonOpacity) {
                         dismissReminder()
                     }
                 }
@@ -151,6 +149,7 @@ struct ReminderView: View {
             }
             .padding(40)
         }
+        .environment(\.colorScheme, theme.colorScheme)
     }
 
     var classicBody: some View {
@@ -183,7 +182,7 @@ struct ReminderView: View {
                     .foregroundColor(infoColor)
                     .multilineTextAlignment(.center)
             }
-            HStack {
+            HStack(spacing: 16) {
                 if let url = event.url {
                     Button("Join Meeting") {
                         NSWorkspace.shared.open(url)
@@ -206,19 +205,12 @@ struct ReminderView: View {
                         closeWindow()
                     }
                 }
-                Button {
+                Button(isShiftPressed ? "Dismiss All" : "Dismiss") {
                     dismissReminder()
-                } label: {
-                    Text(isShiftPressed ? "Dismiss All" : "Dismiss")
-                        .font(.title3.weight(.semibold))
-                        .padding(.horizontal, 40)
-                        .padding(.vertical, 12)
-                        .background(Color.white.opacity(0.15))
-                        .cornerRadius(16)
                 }
-                .buttonStyle(.plain)
-                .padding(.top, 8)
             }
+            .buttonStyle(ClassicReminderButtonStyle())
+            .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.opacity(0.8))
@@ -278,10 +270,24 @@ struct ReminderView: View {
     }
 }
 
+/// The Classic reminder's buttons: one size and look for all of them.
+struct ClassicReminderButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.title3.weight(.semibold))
+            .padding(.horizontal, 32)
+            .padding(.vertical, 12)
+            .background(Color.white.opacity(configuration.isPressed ? 0.25 : 0.15))
+            .cornerRadius(16)
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+    }
+}
+
 struct ActionButton: View {
     let title: String
     let icon: String
     let color: Color
+    var fillOpacity: Double = 0.7
     let action: () -> Void
     @State private var isHovering = false
 
@@ -298,7 +304,7 @@ struct ActionButton: View {
             .padding(.vertical, 14)
             .background(
                 RoundedRectangle(cornerRadius: 16)
-                    .fill(color.opacity(isHovering ? 0.9 : 0.7))
+                    .fill(color.opacity(isHovering ? min(fillOpacity + 0.2, 1) : fillOpacity))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 16)
