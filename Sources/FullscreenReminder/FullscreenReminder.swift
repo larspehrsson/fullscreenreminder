@@ -106,6 +106,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         ReminderPreferences.registerDefaults()
+        LaunchAtLoginManager.replaceOldLaunchAgent()
         _ = AppUpdater.shared
 
         statusBarItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
