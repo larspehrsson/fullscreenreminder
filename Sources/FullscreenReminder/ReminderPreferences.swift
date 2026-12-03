@@ -26,8 +26,20 @@ enum ReminderStyle: String, CaseIterable, Identifiable {
     case neon = "Neon"
     case ocean = "Ocean"
     case paper = "Paper"
+    /// A different one of the other styles for every reminder.
+    case random = "Random"
 
     var id: String { rawValue }
+
+    private static var lastRandomPick: ReminderStyle?
+
+    /// A style other than `.random`, and not the one picked last time.
+    static func randomPick() -> ReminderStyle {
+        let choices = allCases.filter { $0 != .random && $0 != lastRandomPick }
+        let pick = choices.randomElement() ?? .glassmorphism
+        lastRandomPick = pick
+        return pick
+    }
 }
 
 struct ReminderPreferences {

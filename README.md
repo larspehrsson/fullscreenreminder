@@ -18,7 +18,7 @@ FullscreenReminder takes the whole screen instead. It can't slide out of view, i
 - **Customizable Reminder Times:** 1, 5 and/or 15 minutes before the meeting.
 - **Join in One Click:** Join the meeting (Google Meet links and meeting URLs) straight from the reminder or the menu.
 - **Snooze:** Bring the reminder back a few minutes later, but never after the meeting has started.
-- **Themes:** Six looks for the reminder, from calm to loud (see below).
+- **Themes:** Six looks for the reminder, from calm to loud, or Random for a different one each time (see below).
 - **Menu Bar Integration:** See your next meeting at a glance in the menu bar, and the coming days' meetings in a list.
 - **Calendar Integration:** Works with the macOS Calendar app and any calendars you have connected to it.
 
@@ -37,6 +37,8 @@ Pick a theme under **Settings → Reminder Style**; the eye button next to it sh
 | ![Ocean](docs/screenshots/reminder-ocean.png) | ![Paper](docs/screenshots/reminder-paper.png) |
 
 Glassmorphism and Classic show a blurred, darkened view of your desktop behind the reminder; the other themes cover it completely. Paper is a light theme, for anyone who finds dark, high-contrast screens too intense.
+
+Choose **Random** to get a different theme for every reminder, never the same one twice in a row.
 
 ### Meetings in the menu bar
 
