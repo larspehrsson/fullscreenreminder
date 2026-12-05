@@ -19,6 +19,8 @@ struct SettingsView: View {
     @AppStorage(ReminderPreferences.daysToDisplayKey) private var daysToDisplay =
         ReminderPreferences.defaultDaysToDisplay
 
+    @AppStorage("settingsPane") private var selectedPane = SettingsPane.general
+
     @State private var previewSound: NSSound?
     @State private var launchAtLoginEnabled = LaunchAtLoginManager.isEnabled()
     @State private var launchAtLoginErrorMessage: String?
@@ -41,182 +43,29 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        Form {
-            Section(header: sectionHeader("General")) {
-                Toggle("Launch at Login", isOn: $launchAtLoginEnabled)
-                    .onChange(of: launchAtLoginEnabled) { _, newValue in
-                        guard !isHandlingLaunchAtLoginChange else { return }
-                        isHandlingLaunchAtLoginChange = true
+        HStack(spacing: 0) {
+            List(SettingsPane.allCases, selection: paneSelection) { pane in
+                Label(pane.title, systemImage: pane.icon)
+                    .tag(pane)
+            }
+            .listStyle(.sidebar)
+            .frame(width: 180)
 
-                        do {
-                            try LaunchAtLoginManager.setEnabled(newValue)
-                        } catch {
-                            launchAtLoginErrorMessage = error.localizedDescription
-                            launchAtLoginEnabled.toggle()
-                            isShowingLaunchAtLoginError = true
-                        }
+            Divider()
 
-                        isHandlingLaunchAtLoginChange = false
-                    }
-
-                Toggle("Show Meeting Title in Menu Bar", isOn: $showMeetingTitleInMenu)
-                    .onChange(of: showMeetingTitleInMenu) { _, _ in
-                        NotificationCenter.default.post(name: .refreshMeetings, object: nil)
-                    }
-
-                Toggle("Show All-Day Events", isOn: $showAllDayEvents)
-                    .onChange(of: showAllDayEvents) { _, _ in
-                        NotificationCenter.default.post(name: .refreshMeetings, object: nil)
-                    }
-
-                HStack {
-                    Text("Reminder Style:")
-                    Spacer()
-                    Picker("", selection: $reminderStyle) {
-                        ForEach(ReminderStyle.allCases) { style in
-                            Text(style.rawValue).tag(style)
-                        }
-                    }
-                    .labelsHidden()
-                    // An explicit width: with .fixedSize() the Form squeezed it to just the arrows.
-                    .frame(width: 150)
-                    
-                    Button(action: {
-                        NotificationCenter.default.post(name: .previewReminder, object: nil)
-                    }) {
-                        Image(systemName: "eye.fill")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Preview Reminder")
-                }
-
-                HStack {
-                    Text("Days to show:")
-                    Spacer()
-                    HStack(spacing: 4) {
-                        Text("\(daysToDisplay)")
-                            .font(.body.monospacedDigit())
-                            .fontWeight(.bold)
-                        Text(daysToDisplay == 1 ? "day" : "days")
-                    }
-                    .foregroundColor(.secondary)
-                    
-                    Stepper("", value: $daysToDisplay, in: 1...30, step: 1)
-                        .labelsHidden()
-                }
-                .onChange(of: daysToDisplay) { _, newValue in
-                    ReminderPreferences.daysToDisplay = newValue
-                    NotificationCenter.default.post(name: .refreshMeetings, object: nil)
+            Form {
+                switch selectedPane {
+                case .general: generalPane
+                case .reminders: remindersPane
+                case .calendars: calendarsPane
+                case .updates: updatesPane
+                case .about: aboutPane
                 }
             }
-
-            Section(header: sectionHeader("Alerts")) {
-                Text("Remind me:")
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle("1 minute before", isOn: $notifyOneMinute)
-                        .onChange(of: notifyOneMinute) { _, _ in
-                            NotificationCenter.default.post(name: .refreshMeetings, object: nil)
-                        }
-                    Toggle("5 minutes before", isOn: $notifyFiveMinutes)
-                        .onChange(of: notifyFiveMinutes) { _, _ in
-                            NotificationCenter.default.post(name: .refreshMeetings, object: nil)
-                        }
-                    Toggle("15 minutes before", isOn: $notifyFifteenMinutes)
-                        .onChange(of: notifyFifteenMinutes) { _, _ in
-                            NotificationCenter.default.post(name: .refreshMeetings, object: nil)
-                        }
-                }
-
-                HStack {
-                    Text("Snooze:")
-                    Spacer()
-                    HStack(spacing: 4) {
-                        Text("\(snoozeMinutes)")
-                            .font(.body.monospacedDigit())
-                            .fontWeight(.bold)
-                        Text(snoozeMinutes == 1 ? "minute" : "minutes")
-                    }
-                    .foregroundColor(.secondary)
-
-                    Stepper("", value: $snoozeMinutes, in: 1...30, step: 1)
-                        .labelsHidden()
-                }
-
-                HStack {
-                    Text("Notification Sound:")
-                    Spacer()
-                    Picker("", selection: $selectedSoundName) {
-                        ForEach(soundOptions, id: \.self) { name in
-                            Text(name).tag(name)
-                        }
-                    }
-                    .labelsHidden()
-                    // An explicit width: with .fixedSize() the Form squeezed it to just the arrows.
-                    .frame(width: 150)
-                    .onChange(of: selectedSoundName) { _, _ in
-                        playSelectedSound()  // Preview the newly chosen sound.
-                    }
-                    
-                    Button(action: playSelectedSound) {
-                        Image(systemName: "speaker.wave.2.fill")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Play Sound")
-                }
-            }
-
-            Section(header: sectionHeader("Calendars")) {
-                if calendarSelectionViewModel.calendarOptions.isEmpty {
-                    Text("No calendars available")
-                        .foregroundColor(.secondary)
-                } else {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(calendarSelectionViewModel.calendarOptions) { option in
-                            calendarToggle(for: option)
-                        }
-                    }
-                }
-            }
-
-            Section(header: sectionHeader("Updates")) {
-                Toggle("Automatically check for updates", isOn: Binding(
-                    get: { appUpdater.automaticallyChecksForUpdates },
-                    set: { appUpdater.automaticallyChecksForUpdates = $0 }
-                ))
-                Toggle("Automatically install updates", isOn: Binding(
-                    get: { appUpdater.automaticallyDownloadsUpdates },
-                    set: { appUpdater.automaticallyDownloadsUpdates = $0 }
-                ))
-                .disabled(!appUpdater.automaticallyChecksForUpdates)
-                Button("Check for Updates…") {
-                    appUpdater.checkForUpdates()
-                }
-                .disabled(!appUpdater.canCheckForUpdates)
-            }
-
-            Section(header: sectionHeader("Application")) {
-                let versionLabel: String = {
-                    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-                    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-                    if let version, let build, build != version {
-                        return "FullscreenReminder v\(version) (\(build))"
-                    }
-                    if let version {
-                        return "FullscreenReminder v\(version)"
-                    }
-                    return "FullscreenReminder"
-                }()
-                Text(versionLabel)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
+            .formStyle(.grouped)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(20)
-        .frame(width: 380)
+        .frame(width: 640, height: 460)
         .alert(
             "Unable to Update Launch at Login", isPresented: $isShowingLaunchAtLoginError,
             actions: {
@@ -225,6 +74,199 @@ struct SettingsView: View {
             message: {
                 Text(launchAtLoginErrorMessage ?? "An unknown error occurred.")
             })
+    }
+
+    /// The sidebar's selection: a List wants an optional, and a pane is always shown.
+    private var paneSelection: Binding<SettingsPane?> {
+        Binding(
+            get: { selectedPane },
+            set: { if let pane = $0 { selectedPane = pane } }
+        )
+    }
+
+    @ViewBuilder private var generalPane: some View {
+        Section {
+            Toggle("Launch at Login", isOn: $launchAtLoginEnabled)
+                .onChange(of: launchAtLoginEnabled) { _, newValue in
+                    guard !isHandlingLaunchAtLoginChange else { return }
+                    isHandlingLaunchAtLoginChange = true
+
+                    do {
+                        try LaunchAtLoginManager.setEnabled(newValue)
+                    } catch {
+                        launchAtLoginErrorMessage = error.localizedDescription
+                        launchAtLoginEnabled.toggle()
+                        isShowingLaunchAtLoginError = true
+                    }
+
+                    isHandlingLaunchAtLoginChange = false
+                }
+        }
+
+        Section("Menu Bar") {
+            Toggle("Show Meeting Title in Menu Bar", isOn: $showMeetingTitleInMenu)
+                .onChange(of: showMeetingTitleInMenu) { _, _ in
+                    NotificationCenter.default.post(name: .refreshMeetings, object: nil)
+                }
+
+            Toggle("Show All-Day Events", isOn: $showAllDayEvents)
+                .onChange(of: showAllDayEvents) { _, _ in
+                    NotificationCenter.default.post(name: .refreshMeetings, object: nil)
+                }
+
+            Stepper(value: $daysToDisplay, in: 1...30, step: 1) {
+                HStack {
+                    Text("Days to show")
+                    Spacer()
+                    Text("\(daysToDisplay) \(daysToDisplay == 1 ? "day" : "days")")
+                        .font(.body.monospacedDigit())
+                        .foregroundColor(.secondary)
+                }
+            }
+            .onChange(of: daysToDisplay) { _, newValue in
+                ReminderPreferences.daysToDisplay = newValue
+                NotificationCenter.default.post(name: .refreshMeetings, object: nil)
+            }
+        }
+    }
+
+    @ViewBuilder private var remindersPane: some View {
+        Section("Look") {
+            HStack {
+                Picker("Reminder Style", selection: $reminderStyle) {
+                    ForEach(ReminderStyle.allCases) { style in
+                        Text(style.rawValue).tag(style)
+                    }
+                }
+
+                Button {
+                    NotificationCenter.default.post(name: .previewReminder, object: nil)
+                } label: {
+                    Image(systemName: "eye.fill")
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Preview Reminder")
+            }
+        }
+
+        Section("Remind Me") {
+            Toggle("1 minute before", isOn: $notifyOneMinute)
+                .onChange(of: notifyOneMinute) { _, _ in
+                    NotificationCenter.default.post(name: .refreshMeetings, object: nil)
+                }
+            Toggle("5 minutes before", isOn: $notifyFiveMinutes)
+                .onChange(of: notifyFiveMinutes) { _, _ in
+                    NotificationCenter.default.post(name: .refreshMeetings, object: nil)
+                }
+            Toggle("15 minutes before", isOn: $notifyFifteenMinutes)
+                .onChange(of: notifyFifteenMinutes) { _, _ in
+                    NotificationCenter.default.post(name: .refreshMeetings, object: nil)
+                }
+        }
+
+        Section {
+            Stepper(value: $snoozeMinutes, in: 1...30, step: 1) {
+                HStack {
+                    Text("Snooze for")
+                    Spacer()
+                    Text("\(snoozeMinutes) \(snoozeMinutes == 1 ? "minute" : "minutes")")
+                        .font(.body.monospacedDigit())
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            HStack {
+                Picker("Sound", selection: $selectedSoundName) {
+                    ForEach(soundOptions, id: \.self) { name in
+                        Text(name).tag(name)
+                    }
+                }
+                .onChange(of: selectedSoundName) { _, _ in
+                    playSelectedSound()  // Preview the newly chosen sound.
+                }
+
+                Button(action: playSelectedSound) {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Play Sound")
+            }
+        }
+    }
+
+    @ViewBuilder private var calendarsPane: some View {
+        Section {
+            if calendarSelectionViewModel.calendarOptions.isEmpty {
+                Text("No calendars available")
+                    .foregroundColor(.secondary)
+            } else {
+                ForEach(calendarSelectionViewModel.calendarOptions) { option in
+                    calendarToggle(for: option)
+                }
+            }
+        } header: {
+            Text("Show meetings from these calendars")
+        }
+    }
+
+    @ViewBuilder private var updatesPane: some View {
+        Section {
+            Toggle("Automatically check for updates", isOn: Binding(
+                get: { appUpdater.automaticallyChecksForUpdates },
+                set: { appUpdater.automaticallyChecksForUpdates = $0 }
+            ))
+            Toggle("Automatically install updates", isOn: Binding(
+                get: { appUpdater.automaticallyDownloadsUpdates },
+                set: { appUpdater.automaticallyDownloadsUpdates = $0 }
+            ))
+            .disabled(!appUpdater.automaticallyChecksForUpdates)
+        }
+
+        Section {
+            HStack {
+                Spacer()
+                Button("Check for Updates…") {
+                    appUpdater.checkForUpdates()
+                }
+                .disabled(!appUpdater.canCheckForUpdates)
+            }
+        }
+    }
+
+    @ViewBuilder private var aboutPane: some View {
+        Section {
+            VStack(spacing: 10) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 96, height: 96)
+                Text("FullscreenReminder")
+                    .font(.title2.weight(.semibold))
+                Text(versionLabel)
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                    .textSelection(.enabled)
+                Text("Full-screen reminders for your meetings, so they can't be overlooked.")
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+        }
+    }
+
+    private var versionLabel: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        if let version, let build, build != version {
+            return "Version \(version) (\(build))"
+        }
+        if let version {
+            return "Version \(version)"
+        }
+        return ""
     }
 
     private func playSelectedSound() {
@@ -247,14 +289,6 @@ struct SettingsView: View {
         }
     }
 
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title.uppercased())
-            .font(.system(size: 11, weight: .bold))
-            .foregroundColor(.secondary)
-            .padding(.top, 12)
-            .padding(.bottom, 4)
-    }
-
     private func calendarToggle(for option: CalendarOption) -> some View {
         Button {
             calendarSelectionViewModel.toggleSelection(for: option.id)
@@ -272,5 +306,32 @@ struct SettingsView: View {
             .padding(.vertical, 4)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// The categories in the Settings sidebar.
+enum SettingsPane: String, CaseIterable, Identifiable {
+    case general, reminders, calendars, updates, about
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: return "General"
+        case .reminders: return "Reminders"
+        case .calendars: return "Calendars"
+        case .updates: return "Updates"
+        case .about: return "About"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .general: return "gearshape"
+        case .reminders: return "bell.badge"
+        case .calendars: return "calendar"
+        case .updates: return "arrow.down.circle"
+        case .about: return "info.circle"
+        }
     }
 }

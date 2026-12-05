@@ -46,6 +46,12 @@ Click the menu bar item to see today's and the coming days' meetings, join one, 
 
 <img src="docs/screenshots/meetings.png" alt="Meetings list" width="360">
 
+### Settings
+
+Settings are grouped in a sidebar: General, Reminders (style, when to remind, snooze and sound), Calendars, Updates and About.
+
+<img src="docs/screenshots/settings.png" alt="Settings, Reminders pane" width="640">
+
 The screenshots use made-up meetings.
 
 ## Resetting Preferences
