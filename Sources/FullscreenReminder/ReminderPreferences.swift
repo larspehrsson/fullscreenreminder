@@ -28,15 +28,25 @@ enum ReminderStyle: String, CaseIterable, Identifiable {
     case paper = "Paper"
     /// A different one of the other styles for every reminder.
     case random = "Random"
+    /// Like Random, but only the styles that cover the desktop completely.
+    case randomSolid = "Random (Solid)"
 
     var id: String { rawValue }
 
+    /// Whether the style picks another style for each reminder.
+    var isRandom: Bool { self == .random || self == .randomSolid }
+
+    /// Styles with an opaque background: the desktop doesn't show through.
+    static let solidStyles: [ReminderStyle] = [.sunset, .neon, .ocean, .paper]
+
     private static var lastRandomPick: ReminderStyle?
 
-    /// A style other than `.random`, and not the one picked last time.
-    static func randomPick() -> ReminderStyle {
-        let choices = allCases.filter { $0 != .random && $0 != lastRandomPick }
-        let pick = choices.randomElement() ?? .glassmorphism
+    /// For Random, any style that isn't random itself; for Random (Solid), one of `solidStyles`.
+    /// Never the one picked last time.
+    static func randomPick(for style: ReminderStyle) -> ReminderStyle {
+        let pool = style == .randomSolid ? solidStyles : allCases.filter { !$0.isRandom }
+        let choices = pool.filter { $0 != lastRandomPick }
+        let pick = choices.randomElement() ?? pool.first ?? .glassmorphism
         lastRandomPick = pick
         return pick
     }
@@ -55,6 +65,8 @@ struct ReminderPreferences {
     static let selectedCalendarIDsKey = "selectedCalendarIDs"
     static let daysToDisplayKey = "daysToDisplay"
     static let snoozeMinutesKey = "snoozeMinutes"
+    /// Unset until the user flips the switch: until then, backgrounds move unless Reduce Motion is on.
+    static let animateBackgroundKey = "animateBackground"
 
     static let defaultSoundName = "Glass"
     static let defaultDaysToDisplay = 7

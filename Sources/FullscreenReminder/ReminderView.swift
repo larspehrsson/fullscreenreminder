@@ -32,12 +32,19 @@ struct ReminderView: View {
     @State private var isHovering = false
     @State private var isShiftPressed = false
     @State private var modifierFlagsMonitor: Any?
-    /// Drawn once per reminder window, so the Random style keeps one look while it is open.
-    @State private var randomStyle = ReminderStyle.randomPick()
+    /// Drawn once per reminder window, so a random style keeps one look while it is open.
+    @State private var randomStyle: ReminderStyle?
 
-    /// The style to draw, with Random resolved to this window's pick.
+    init(event: EKEvent) {
+        self.event = event
+        let style = ReminderPreferences.reminderStyle
+        _randomStyle = State(initialValue: style.isRandom ? ReminderStyle.randomPick(for: style) : nil)
+    }
+
+    /// The style to draw, with Random and Random (Solid) resolved to this window's pick.
     private var displayedStyle: ReminderStyle {
-        style == .random ? randomStyle : style
+        guard style.isRandom else { return style }
+        return randomStyle ?? .glassmorphism
     }
 
     var body: some View {
@@ -45,7 +52,7 @@ struct ReminderView: View {
             switch displayedStyle {
             case .classic:
                 classicBody
-            case .glassmorphism, .sunset, .neon, .ocean, .paper, .random:
+            case .glassmorphism, .sunset, .neon, .ocean, .paper, .random, .randomSolid:
                 themedBody(ReminderTheme.theme(for: displayedStyle))
             }
         }

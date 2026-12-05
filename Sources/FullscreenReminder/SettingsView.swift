@@ -20,6 +20,8 @@ struct SettingsView: View {
         ReminderPreferences.defaultDaysToDisplay
 
     @AppStorage("settingsPane") private var selectedPane = SettingsPane.general
+    @AppStorage(ReminderPreferences.animateBackgroundKey) private var animateBackground: Bool?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var previewSound: NSSound?
     @State private var launchAtLoginEnabled = LaunchAtLoginManager.isEnabled()
@@ -147,6 +149,16 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Preview Reminder")
+            }
+
+            Toggle(isOn: Binding(
+                get: { animateBackground ?? !reduceMotion },
+                set: { animateBackground = $0 }
+            )) {
+                Text("Animate background")
+                Text(animateBackground == nil && reduceMotion
+                     ? "Off because Reduce Motion is on. Turn on to animate anyway."
+                     : "Slowly moving light in Sunset, Neon and Ocean.")
             }
         }
 
