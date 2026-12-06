@@ -45,4 +45,4 @@ cp -r "dist/FullscreenReminder.app" /Applications
 open "/Applications/FullscreenReminder.app"
 ```
 
-For CI releases (GitHub Actions: `latest` pre-release from `main`, versioned releases from `v*` tags) see `README.md`.
+For CI releases (GitHub Actions: `latest` pre-release from `main`, versioned releases from `v*` tags) see `DEVELOPMENT.md`.
