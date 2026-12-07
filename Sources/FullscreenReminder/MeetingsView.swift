@@ -5,6 +5,8 @@ struct MeetingsView: View {
     @ObservedObject var viewModel: MeetingsViewModel
     var onSelectMeeting: (String) -> Void
     var onRefresh: () -> Void
+    var onDismissMeeting: (String) -> Void
+    var onRestoreMeeting: (String) -> Void
     var onOpenSettings: () -> Void
     var onQuit: () -> Void
     @State private var searchText: String = ""
@@ -259,7 +261,9 @@ struct MeetingsView: View {
                         .lineLimit(1)
                     }
 
-                    if meeting.isCurrent {
+                    if meeting.isDismissed {
+                        statusBadge(text: "Dismissed", color: .gray)
+                    } else if meeting.isCurrent {
                         statusBadge(text: inProgressText(for: meeting), color: .green)
                     } else if let upcoming = upcomingSoonText(for: meeting) {
                         statusBadge(text: upcoming, color: .orange)
@@ -274,9 +278,19 @@ struct MeetingsView: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 14)
-                    .stroke(meeting.isCurrent ? Color.green.opacity(0.6) : Color.clear, lineWidth: 2)
+                    .stroke(meeting.isCurrent && !meeting.isDismissed ? Color.green.opacity(0.6) : Color.clear, lineWidth: 2)
             )
-            .shadow(color: .black.opacity(meeting.isCurrent ? 0.1 : 0), radius: 4, x: 0, y: 2)
+            .shadow(color: .black.opacity(meeting.isCurrent && !meeting.isDismissed ? 0.1 : 0), radius: 4, x: 0, y: 2)
+            .saturation(meeting.isDismissed ? 0 : 1)
+            .opacity(meeting.isDismissed ? 0.45 : 1)
+            // Notification-style close button on the corner, away from Join and outside the
+            // row layout so nothing shifts when it appears.
+            .overlay(alignment: .topLeading) {
+                if isHovered {
+                    dismissButton(for: meeting)
+                        .offset(x: -7, y: -7)
+                }
+            }
             .scaleEffect(isHovered ? 1.01 : 1.0)
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHovered)
         }
@@ -284,6 +298,35 @@ struct MeetingsView: View {
         .onHover { hovering in
             hoveredMeetingID = hovering ? meeting.id : nil
         }
+        .contextMenu {
+            if meeting.isDismissed {
+                Button("Restore") { onRestoreMeeting(meeting.id) }
+            } else {
+                Button("Dismiss") { onDismissMeeting(meeting.id) }
+            }
+        }
+    }
+
+    private func dismissButton(for meeting: MeetingRow) -> some View {
+        Button {
+            if meeting.isDismissed {
+                onRestoreMeeting(meeting.id)
+            } else {
+                onDismissMeeting(meeting.id)
+            }
+        } label: {
+            Image(systemName: meeting.isDismissed ? "arrow.uturn.backward" : "xmark")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundColor(.secondary)
+                .frame(width: 18, height: 18)
+                .background(Circle().fill(Color(nsColor: .windowBackgroundColor)))
+                .overlay(Circle().stroke(Color.primary.opacity(0.2), lineWidth: 1))
+                .shadow(color: .black.opacity(0.15), radius: 1.5, x: 0, y: 1)
+        }
+        .buttonStyle(.plain)
+        .help(meeting.isDismissed
+              ? "Restore this meeting"
+              : "Dismiss: take this meeting out of the menu bar and stop its reminders (ended early or cancelled)")
     }
 
     private func joinButton(url: URL, isCurrent: Bool) -> some View {

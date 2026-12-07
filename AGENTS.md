@@ -13,6 +13,7 @@ macOS menu bar app (Swift/SwiftUI) that shows full-screen reminders for upcoming
 | `MeetingsView.swift`         | Popover list of upcoming meetings                                               |
 | `MeetingsViewModel.swift`    | View model; builds `MeetingRow` / `MeetingSection` from `EKEvent`               |
 | `ReminderPreferences.swift`  | UserDefaults-backed settings                                                    |
+| `DismissedMeetings.swift`    | Occurrences the user dismissed (greyed out in the list, not in the status bar, no reminders) until they end |
 | `LaunchAtLoginManager.swift` | Launch at Login as a login item (`SMAppService.mainApp`); replaces the old `~/Library/LaunchAgents` plist at startup |
 | `AppUpdater.swift`           | Sparkle in-app updates (feed + public key in `Info.plist`, appcast built in CI) |
 | `SettingsWindowController.swift` | AppKit settings window (the app has no SwiftUI `App`/`Settings` scene)     |

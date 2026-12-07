@@ -10,6 +10,8 @@ struct MeetingRow: Identifiable {
     let endDate: Date
     let location: String?
     let isCurrent: Bool
+    /// Dismissed by the user: shown greyed out, not in the status bar, no reminders.
+    let isDismissed: Bool
     let calendarColor: NSColor?
     let url: URL?
     let googleMeetURL: URL?
@@ -28,7 +30,7 @@ final class MeetingsViewModel: ObservableObject {
 
     private var eventsByID: [String: EKEvent] = [:]
 
-    func update(current: EKEvent?, next: EKEvent?, all events: [EKEvent]) {
+    func update(current: EKEvent?, next: EKEvent?, all events: [EKEvent], dismissed: Set<String>) {
         _ = current
         _ = next
         var updatedEventsByID: [String: EKEvent] = [:]
@@ -57,6 +59,7 @@ final class MeetingsViewModel: ObservableObject {
                 endDate: event.endDate,
                 location: (location?.isEmpty == false) ? location : nil,
                 isCurrent: isCurrent,
+                isDismissed: ReminderOccurrenceID(event: event).map { dismissed.contains($0.rawValue) } ?? false,
                 calendarColor: calendarColor,
                 url: event.url,
                 googleMeetURL: meetURL
@@ -99,6 +102,9 @@ final class MeetingsViewModel: ObservableObject {
     }
 
     private func identifier(for event: EKEvent) -> String {
+        if let occurrenceID = ReminderOccurrenceID(event: event) {
+            return occurrenceID.rawValue
+        }
         if let eventIdentifier = event.eventIdentifier, !eventIdentifier.isEmpty {
             return eventIdentifier
         }

@@ -9,17 +9,23 @@ final class MeetingsPopoverController: NSObject, NSPopoverDelegate {
 
     private let onSelectEvent: (EKEvent) -> Void
     private let onRefresh: () -> Void
+    private let onDismissEvent: (EKEvent) -> Void
+    private let onRestoreEvent: (EKEvent) -> Void
     private let onOpenSettings: () -> Void
     private let onQuit: () -> Void
 
     init(viewModel: MeetingsViewModel,
          onSelectEvent: @escaping (EKEvent) -> Void,
          onRefresh: @escaping () -> Void,
+         onDismissEvent: @escaping (EKEvent) -> Void,
+         onRestoreEvent: @escaping (EKEvent) -> Void,
          onOpenSettings: @escaping () -> Void,
          onQuit: @escaping () -> Void) {
         self.viewModel = viewModel
         self.onSelectEvent = onSelectEvent
         self.onRefresh = onRefresh
+        self.onDismissEvent = onDismissEvent
+        self.onRestoreEvent = onRestoreEvent
         self.onOpenSettings = onOpenSettings
         self.onQuit = onQuit
 
@@ -27,6 +33,8 @@ final class MeetingsPopoverController: NSObject, NSPopoverDelegate {
             viewModel: viewModel,
             onSelectMeeting: { _ in }, // Placeholder
             onRefresh: {},
+            onDismissMeeting: { _ in },
+            onRestoreMeeting: { _ in },
             onOpenSettings: {},
             onQuit: {}
         ))
@@ -46,6 +54,14 @@ final class MeetingsPopoverController: NSObject, NSPopoverDelegate {
                 guard let self else { return }
                 self.close()
                 onRefresh()
+            },
+            onDismissMeeting: { id in
+                guard let event = viewModel.event(for: id) else { return }
+                onDismissEvent(event)
+            },
+            onRestoreMeeting: { id in
+                guard let event = viewModel.event(for: id) else { return }
+                onRestoreEvent(event)
             },
             onOpenSettings: { [weak self] in
                 self?.close()
@@ -73,8 +89,8 @@ final class MeetingsPopoverController: NSObject, NSPopoverDelegate {
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     }
 
-    func updateMeetings(current: EKEvent?, next: EKEvent?, all events: [EKEvent], accessIssue: CalendarAccessIssue?) {
-        viewModel.update(current: current, next: next, all: events)
+    func updateMeetings(current: EKEvent?, next: EKEvent?, all events: [EKEvent], dismissed: Set<String>, accessIssue: CalendarAccessIssue?) {
+        viewModel.update(current: current, next: next, all: events, dismissed: dismissed)
         if viewModel.accessIssue != accessIssue {
             viewModel.accessIssue = accessIssue
         }

@@ -88,6 +88,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         onRefresh: { [weak self] in
             self?.fetchNextMeeting()
         },
+        onDismissEvent: { [weak self] event in
+            self?.dismissMeeting(event)
+        },
+        onRestoreEvent: { [weak self] event in
+            self?.restoreMeeting(event)
+        },
         onOpenSettings: { [weak self] in
             self?.openSettings(nil)
         },
@@ -215,8 +221,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             let startDate = Date()
             let endDate = Calendar.current.date(byAdding: .day, value: horizonDays, to: startDate) ?? startDate.addingTimeInterval(Double(horizonDays) * 24 * 60 * 60)
             let predicate = self.eventStore.predicateForEvents(withStart: startDate, end: endDate, calendars: calendars)
-            let events = self.eventStore.events(matching: predicate)
+            let allEvents = self.eventStore.events(matching: predicate)
                 .sorted(by: { $0.startDate < $1.startDate })
+            // Dismissed occurrences stay in the popover list (greyed out) but are left out of
+            // everything else: current/next meeting, the status bar and reminder scheduling.
+            let dismissed = DismissedMeetings.activeRawValues()
+            let events = allEvents.filter { event in
+                guard let occurrenceID = ReminderOccurrenceID(event: event) else { return true }
+                return !dismissed.contains(occurrenceID.rawValue)
+            }
 
             let now = Date()
             let accessIssue = CalendarAccess.issue(for: self.eventStore)
@@ -233,7 +246,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self.scheduleReminderTimers(for: events)
                 self.upcomingEvents = events
 
-                self.meetingsPopoverController.updateMeetings(current: currentMeeting, next: nextMeeting, all: events, accessIssue: accessIssue)
+                self.meetingsPopoverController.updateMeetings(current: currentMeeting, next: nextMeeting, all: allEvents, dismissed: dismissed, accessIssue: accessIssue)
                 self.updateStatusItem()
                 self.statusBarItem.button?.toolTip = accessIssue == nil ? nil : "FullscreenReminder can't read your calendars"
             }
@@ -719,6 +732,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             existing.cancel()
         }
         autoJoinTimers[occurrenceID] = makeAutoJoinTimer(fireDate: fireDate, occurrenceID: occurrenceID, url: url)
+    }
+
+    /// Greys out one occurrence (ended early, cancelled, ...) in the list, hides it from the
+    /// status bar and stops its reminders, until it would have ended or the user restores it.
+    private func dismissMeeting(_ event: EKEvent) {
+        guard let occurrenceID = ReminderOccurrenceID(event: event) else { return }
+        DismissedMeetings.dismiss(occurrenceID, endDate: event.endDate ?? event.startDate)
+        cancelFutureReminders(for: occurrenceID)
+        fetchNextMeeting()
+    }
+
+    private func restoreMeeting(_ event: EKEvent) {
+        guard let occurrenceID = ReminderOccurrenceID(event: event) else { return }
+        DismissedMeetings.restore(occurrenceID)
+        fetchNextMeeting()
     }
 
     @objc private func refreshMeetingsNotification(_ notification: Notification) {
