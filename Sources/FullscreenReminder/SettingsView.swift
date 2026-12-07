@@ -18,6 +18,8 @@ struct SettingsView: View {
     @AppStorage(ReminderPreferences.reminderStyleKey) private var reminderStyle = ReminderStyle.glassmorphism
     @AppStorage(ReminderPreferences.daysToDisplayKey) private var daysToDisplay =
         ReminderPreferences.defaultDaysToDisplay
+    @AppStorage(ReminderPreferences.menuBarLookaheadHoursKey) private var menuBarLookaheadHours =
+        ReminderPreferences.defaultMenuBarLookaheadHours
 
     @AppStorage("settingsPane") private var selectedPane = SettingsPane.general
     @AppStorage(ReminderPreferences.animateBackgroundKey) private var animateBackground: Bool?
@@ -110,6 +112,21 @@ struct SettingsView: View {
                 .onChange(of: showMeetingTitleInMenu) { _, _ in
                     NotificationCenter.default.post(name: .refreshMeetings, object: nil)
                 }
+
+            Stepper(value: $menuBarLookaheadHours, in: ReminderPreferences.menuBarLookaheadHoursRange, step: 1) {
+                HStack {
+                    Text("Show next meeting")
+                    Spacer()
+                    Text("\(menuBarLookaheadHours) \(menuBarLookaheadHours == 1 ? "hour" : "hours") before")
+                        .font(.body.monospacedDigit())
+                        .foregroundColor(.secondary)
+                }
+            }
+            .help("How long before it starts a meeting appears in the menu bar")
+            .onChange(of: menuBarLookaheadHours) { _, newValue in
+                ReminderPreferences.menuBarLookaheadHours = newValue
+                NotificationCenter.default.post(name: .refreshMeetings, object: nil)
+            }
 
             Toggle("Show All-Day Events", isOn: $showAllDayEvents)
                 .onChange(of: showAllDayEvents) { _, _ in

@@ -275,7 +275,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         button.title = ""
 
         let now = Date()
-        let horizon = now.addingTimeInterval(3 * 60 * 60)
+        let horizon = now.addingTimeInterval(TimeInterval(ReminderPreferences.menuBarLookaheadHours * 60 * 60))
         let displayableEvents = upcomingEvents.filter { shouldDisplayInStatusBar($0) }
         let timedEvents = displayableEvents.filter { !$0.isAllDay }
 

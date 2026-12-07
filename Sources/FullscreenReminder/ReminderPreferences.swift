@@ -64,12 +64,16 @@ struct ReminderPreferences {
     static let reminderStyleKey = "reminderStyle"
     static let selectedCalendarIDsKey = "selectedCalendarIDs"
     static let daysToDisplayKey = "daysToDisplay"
+    /// How many hours before it starts a meeting shows up in the menu bar.
+    static let menuBarLookaheadHoursKey = "menuBarLookaheadHours"
     static let snoozeMinutesKey = "snoozeMinutes"
     /// Unset until the user flips the switch: until then, backgrounds move unless Reduce Motion is on.
     static let animateBackgroundKey = "animateBackground"
 
     static let defaultSoundName = "Glass"
     static let defaultDaysToDisplay = 7
+    static let defaultMenuBarLookaheadHours = 3
+    static let menuBarLookaheadHoursRange = 1...24
     static let defaultSnoozeMinutes = 5
     private static let minDaysToDisplay = 1
     private static let maxDaysToDisplay = 30
@@ -89,6 +93,7 @@ struct ReminderPreferences {
             reminderStyleKey: ReminderStyle.glassmorphism.rawValue,
             selectedCalendarIDsKey: [],
             daysToDisplayKey: defaultDaysToDisplay,
+            menuBarLookaheadHoursKey: defaultMenuBarLookaheadHours,
             snoozeMinutesKey: defaultSnoozeMinutes
         ])
         migrateLeadTimesIfNeeded()
@@ -234,6 +239,20 @@ struct ReminderPreferences {
         set {
             let clamped = max(min(newValue, maxDaysToDisplay), minDaysToDisplay)
             UserDefaults.standard.set(clamped, forKey: daysToDisplayKey)
+        }
+    }
+
+    static var menuBarLookaheadHours: Int {
+        get {
+            let value = UserDefaults.standard.integer(forKey: menuBarLookaheadHoursKey)
+            if value == 0 {
+                return defaultMenuBarLookaheadHours
+            }
+            return min(max(value, menuBarLookaheadHoursRange.lowerBound), menuBarLookaheadHoursRange.upperBound)
+        }
+        set {
+            let clamped = min(max(newValue, menuBarLookaheadHoursRange.lowerBound), menuBarLookaheadHoursRange.upperBound)
+            UserDefaults.standard.set(clamped, forKey: menuBarLookaheadHoursKey)
         }
     }
 
