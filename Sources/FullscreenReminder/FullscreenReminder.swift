@@ -86,6 +86,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             self?.openEventInCalendar(event)
         },
         onRefresh: { [weak self] in
+            self?.refreshCalendarSources()
             self?.fetchNextMeeting()
         },
         onDismissEvent: { [weak self] event in
@@ -205,11 +206,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             interval: 60.0,
             repeats: true
         ) { [weak self] _ in
+            self?.refreshCalendarSources()
             self?.fetchNextMeeting()
         }
         alignedTimer.tolerance = 0.5
         RunLoop.main.add(alignedTimer, forMode: .common)
         timer = alignedTimer
+    }
+
+    /// Asks macOS to pull new data from the calendar servers if its local copy is out of date.
+    /// Without this, changes only arrive on the account's own refresh schedule (often every
+    /// 15 minutes) unless Calendar.app is running. New data arrives later and posts
+    /// EKEventStoreChanged, which triggers fetchNextMeeting.
+    func refreshCalendarSources() {
+        eventStoreQueue.async { [weak self] in
+            self?.eventStore.refreshSourcesIfNecessary()
+        }
     }
 
     func fetchNextMeeting() {
