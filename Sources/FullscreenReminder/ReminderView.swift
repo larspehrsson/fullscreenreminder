@@ -46,10 +46,10 @@ struct ReminderView: View {
     init(event: EKEvent) {
         self.event = event
         let style = ReminderPreferences.reminderStyle
-        _randomStyle = State(initialValue: style.isRandom ? ReminderStyle.randomPick(for: style) : nil)
+        _randomStyle = State(initialValue: style.isRandom ? ReminderStyle.randomPick() : nil)
     }
 
-    /// The style to draw, with Random and Random (Solid) resolved to this window's pick.
+    /// The style to draw, with Random resolved to this window's pick.
     private var displayedStyle: ReminderStyle {
         guard style.isRandom else { return style }
         return randomStyle ?? .glassmorphism
@@ -61,7 +61,7 @@ struct ReminderView: View {
             case .classic:
                 classicBody
             case .glassmorphism, .sunset, .neon, .ocean, .paper, .christmas, .toasters, .coffee, .hourglass,
-                 .starfield, .fishTank, .tricky, .random, .randomSolid:
+                 .starfield, .fishTank, .tricky, .random:
                 themedBody(ReminderTheme.theme(for: displayedStyle, meeting: ReminderMeeting(event: event)))
             }
         }

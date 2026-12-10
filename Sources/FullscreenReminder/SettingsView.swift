@@ -26,6 +26,7 @@ struct SettingsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var previewSound: NSSound?
+    @State private var randomStyles = ReminderPreferences.randomStyles
     @State private var launchAtLoginEnabled = LaunchAtLoginManager.isEnabled()
     @State private var launchAtLoginErrorMessage: String?
     @State private var isShowingLaunchAtLoginError = false
@@ -149,6 +150,42 @@ struct SettingsView: View {
         }
     }
 
+    /// Tick boxes for the styles Random picks from.
+    private var randomStylePicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Pick from")
+                Spacer()
+                Button("All") { setRandomStyles(Set(ReminderStyle.pickable)) }
+                Button("None") { setRandomStyles([]) }
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3),
+                      alignment: .leading, spacing: 6) {
+                ForEach(ReminderStyle.pickable) { style in
+                    Toggle(style.rawValue, isOn: Binding(
+                        get: { randomStyles.contains(style) },
+                        set: { ticked in
+                            var styles = randomStyles
+                            if ticked { styles.insert(style) } else { styles.remove(style) }
+                            setRandomStyles(styles)
+                        }
+                    ))
+                    .toggleStyle(.checkbox)
+                }
+            }
+            Text(randomStyles.isEmpty || randomStyles.count == ReminderStyle.pickable.count
+                 ? "None or all ticked: any theme. Christmas comes up only in December and Tricky only on 1 April."
+                 : "A different ticked theme for every reminder.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private func setRandomStyles(_ styles: Set<ReminderStyle>) {
+        randomStyles = styles
+        ReminderPreferences.randomStyles = styles
+    }
+
     @ViewBuilder private var remindersPane: some View {
         Section("Look") {
             HStack {
@@ -166,6 +203,10 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Preview Reminder")
+            }
+
+            if reminderStyle == .random {
+                randomStylePicker
             }
 
             Toggle(isOn: Binding(

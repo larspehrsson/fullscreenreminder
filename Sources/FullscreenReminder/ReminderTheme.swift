@@ -19,7 +19,7 @@ struct ReminderTheme {
 
     static func theme(for style: ReminderStyle, meeting: ReminderMeeting) -> ReminderTheme {
         switch style {
-        case .classic, .glassmorphism, .random, .randomSolid:
+        case .classic, .glassmorphism, .random:
             return glassmorphism
         case .sunset:
             return sunset

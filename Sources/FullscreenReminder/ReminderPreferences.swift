@@ -34,21 +34,19 @@ enum ReminderStyle: String, CaseIterable, Identifiable {
     case fishTank = "Fish Tank"
     /// The Dismiss button runs away from the pointer for a while. Escape always closes.
     case tricky = "Tricky"
-    /// A different one of the other styles for every reminder.
+    /// A different one of the ticked styles (`ReminderPreferences.randomStyles`) for every reminder.
     case random = "Random"
-    /// Like Random, but only the styles that cover the desktop completely.
-    case randomSolid = "Random (Solid)"
 
     var id: String { rawValue }
 
     /// Whether the style picks another style for each reminder.
-    var isRandom: Bool { self == .random || self == .randomSolid }
+    var isRandom: Bool { self == .random }
 
-    /// Styles with an opaque background: the desktop doesn't show through.
-    static let solidStyles: [ReminderStyle] = [.sunset, .neon, .ocean, .paper, .christmas, .toasters, .coffee, .hourglass, .starfield, .fishTank]
+    /// The styles Random can pick from.
+    static var pickable: [ReminderStyle] { allCases.filter { !$0.isRandom } }
 
-    /// Seasonal styles join the random picks only in their season (Tricky only on 1 April); pick
-    /// them yourself any time.
+    /// When Random picks from every style, seasonal ones come up only in their season (Tricky only
+    /// on 1 April). Ticked for Random, or picked yourself, they show any time.
     private static func isInSeason(_ style: ReminderStyle, on date: Date = Date()) -> Bool {
         switch style {
         case .christmas:
@@ -64,11 +62,13 @@ enum ReminderStyle: String, CaseIterable, Identifiable {
 
     private static var lastRandomPick: ReminderStyle?
 
-    /// For Random, any style that isn't random itself; for Random (Solid), one of `solidStyles`.
+    /// One of the styles ticked for Random; with none or all of them ticked, any style in season.
     /// Never the one picked last time.
-    static func randomPick(for style: ReminderStyle) -> ReminderStyle {
-        let pool = (style == .randomSolid ? solidStyles : allCases.filter { !$0.isRandom })
-            .filter { isInSeason($0) }
+    static func randomPick() -> ReminderStyle {
+        let ticked = pickable.filter(ReminderPreferences.randomStyles.contains)
+        let pool = ticked.isEmpty || ticked.count == pickable.count
+            ? pickable.filter { isInSeason($0) }
+            : ticked
         let choices = pool.filter { $0 != lastRandomPick }
         let pick = choices.randomElement() ?? pool.first ?? .glassmorphism
         lastRandomPick = pick
@@ -86,6 +86,8 @@ struct ReminderPreferences {
     static let preferredLeadTimeKey = "preferredLeadTime"
     private static let leadTimeMigrationKey = "leadTimeMigrationV2"
     static let reminderStyleKey = "reminderStyle"
+    /// Names of the styles ticked for Random.
+    static let randomStylesKey = "randomStyles"
     static let selectedCalendarIDsKey = "selectedCalendarIDs"
     static let daysToDisplayKey = "daysToDisplay"
     /// How many hours before it starts a meeting shows up in the menu bar.
@@ -121,6 +123,29 @@ struct ReminderPreferences {
             snoozeMinutesKey: defaultSnoozeMinutes
         ])
         migrateLeadTimesIfNeeded()
+        migrateRandomSolid()
+    }
+
+    /// Random (Solid) is gone: Random with the styles that cover the desktop ticked does the same.
+    private static func migrateRandomSolid() {
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: reminderStyleKey) == "Random (Solid)" else { return }
+        let solid: [ReminderStyle] = [.sunset, .neon, .ocean, .paper, .christmas, .toasters, .coffee,
+                                      .hourglass, .starfield, .fishTank]
+        randomStyles = Set(solid)
+        reminderStyle = .random
+    }
+
+    /// The styles ticked for Random. None or all ticked means any.
+    static var randomStyles: Set<ReminderStyle> {
+        get {
+            let names = UserDefaults.standard.stringArray(forKey: randomStylesKey) ?? []
+            return Set(names.compactMap(ReminderStyle.init(rawValue:)))
+        }
+        set {
+            let names = ReminderStyle.pickable.filter(newValue.contains).map(\.rawValue)
+            UserDefaults.standard.set(names, forKey: randomStylesKey)
+        }
     }
 
     static func isEnabled(for leadTime: ReminderLeadTime) -> Bool {
