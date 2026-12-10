@@ -29,6 +29,8 @@ struct ReminderTheme {
             return ocean
         case .paper:
             return paper
+        case .christmas:
+            return christmas
         }
     }
 
@@ -67,6 +69,15 @@ struct ReminderTheme {
         upcomingColor: Color(red: 1.0, green: 0.88, blue: 0.5),
         inProgressColor: Color(red: 1.0, green: 0.5, blue: 0.45),
         pillFill: .black.opacity(0.3)
+    )
+
+    /// A snowy winter night: snow falls and drifts, with warm red and gold lights glowing.
+    static let christmas = ReminderTheme(
+        background: AnyView(ChristmasBackground()),
+        upcomingColor: Color(red: 1.0, green: 0.84, blue: 0.4),
+        inProgressColor: Color(red: 1.0, green: 0.35, blue: 0.35),
+        pillFill: Color(red: 0.0, green: 0.12, blue: 0.08).opacity(0.55),
+        titleDesign: .serif
     )
 
     /// Light and calm: dark text on warm off-white.
@@ -226,6 +237,98 @@ struct OceanBackground: View {
                         x: size.width * (0.5 - 0.18 * wave(t, period: 23, phase: 0.8)),
                         y: size.height * (0.9 + 0.04 * wave(t, period: 17, phase: 2))
                     )
+            }
+        }
+    }
+}
+
+struct ChristmasBackground: View {
+    var body: some View {
+        AnimatedBackground { t, size in
+            ZStack {
+                // Night sky fading down to deep pine green.
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.02, green: 0.05, blue: 0.16),
+                        Color(red: 0.03, green: 0.14, blue: 0.20),
+                        Color(red: 0.02, green: 0.22, blue: 0.14),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+                // Warm red and gold lights, glowing softly as if through falling snow.
+                Glow(color: Color(red: 0.9, green: 0.1, blue: 0.15), opacity: 0.3, diameter: size.width * 0.6)
+                    .position(
+                        x: size.width * (0.18 + 0.05 * wave(t, period: 37, phase: 0.4)),
+                        y: size.height * (0.78 + 0.04 * wave(t, period: 23))
+                    )
+                Glow(color: Color(red: 1.0, green: 0.75, blue: 0.3), opacity: 0.25, diameter: size.width * 0.55)
+                    .position(
+                        x: size.width * (0.84 + 0.05 * wave(t, period: 41, phase: 2)),
+                        y: size.height * (0.25 + 0.05 * wave(t, period: 29, phase: 1))
+                    )
+                // Snow lying along the bottom.
+                Glow(color: .white, opacity: 0.35, diameter: size.width * 0.6)
+                    .scaleEffect(x: 2.4, y: 0.35)
+                    .position(x: size.width * 0.5, y: size.height * 1.02)
+                Snowfall(time: t)
+            }
+        }
+    }
+}
+
+/// Snowflakes falling at their own speed and size, swaying from side to side. Each flake's place
+/// is worked out from the time alone, so there is nothing to keep between frames; when the
+/// background stands still the flakes hang where they are.
+private struct Snowfall: View {
+    let time: Double
+
+    private struct Flake {
+        let x: Double          // Start position across, 0...1
+        let y: Double          // Start position down, 0...1
+        let radius: Double     // Points
+        let speed: Double      // Screen heights a second
+        let swayPeriod: Double
+        let swayPhase: Double
+        let opacity: Double
+    }
+
+    /// Fixed flakes, the same every time. Small flakes fall slower and look further away.
+    private static let flakes: [Flake] = {
+        var seed: UInt64 = 0x5EED_CAFE
+        func random() -> Double {
+            // xorshift: cheap, repeatable numbers in 0..<1.
+            seed ^= seed << 13
+            seed ^= seed >> 7
+            seed ^= seed << 17
+            return Double(seed % 1_000_000) / 1_000_000
+        }
+        return (0..<220).map { _ in
+            let depth = random()  // 0 far, 1 near
+            return Flake(
+                x: random(),
+                y: random(),
+                radius: 1.0 + depth * 3.5,
+                speed: 0.025 + depth * 0.06,
+                swayPeriod: 4 + random() * 6,
+                swayPhase: random() * 2 * .pi,
+                opacity: 0.45 + depth * 0.5
+            )
+        }
+    }()
+
+    var body: some View {
+        Canvas { context, size in
+            for flake in Self.flakes {
+                let margin = flake.radius * 2
+                let fallen = (flake.y + time * flake.speed).truncatingRemainder(dividingBy: 1)
+                let y = fallen * (size.height + 2 * margin) - margin
+                let sway = sin(time * 2 * .pi / flake.swayPeriod + flake.swayPhase) * (8 + flake.radius * 4)
+                let x = flake.x * size.width + sway
+                let rect = CGRect(
+                    x: x - flake.radius, y: y - flake.radius,
+                    width: flake.radius * 2, height: flake.radius * 2
+                )
+                context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(flake.opacity)))
             }
         }
     }

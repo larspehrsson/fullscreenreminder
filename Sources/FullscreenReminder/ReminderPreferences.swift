@@ -26,6 +26,7 @@ enum ReminderStyle: String, CaseIterable, Identifiable {
     case neon = "Neon"
     case ocean = "Ocean"
     case paper = "Paper"
+    case christmas = "Christmas"
     /// A different one of the other styles for every reminder.
     case random = "Random"
     /// Like Random, but only the styles that cover the desktop completely.
@@ -37,14 +38,25 @@ enum ReminderStyle: String, CaseIterable, Identifiable {
     var isRandom: Bool { self == .random || self == .randomSolid }
 
     /// Styles with an opaque background: the desktop doesn't show through.
-    static let solidStyles: [ReminderStyle] = [.sunset, .neon, .ocean, .paper]
+    static let solidStyles: [ReminderStyle] = [.sunset, .neon, .ocean, .paper, .christmas]
+
+    /// Seasonal styles join the random picks only in their season; pick them yourself any time.
+    private static func isInSeason(_ style: ReminderStyle, on date: Date = Date()) -> Bool {
+        switch style {
+        case .christmas:
+            return Calendar.current.component(.month, from: date) == 12
+        default:
+            return true
+        }
+    }
 
     private static var lastRandomPick: ReminderStyle?
 
     /// For Random, any style that isn't random itself; for Random (Solid), one of `solidStyles`.
     /// Never the one picked last time.
     static func randomPick(for style: ReminderStyle) -> ReminderStyle {
-        let pool = style == .randomSolid ? solidStyles : allCases.filter { !$0.isRandom }
+        let pool = (style == .randomSolid ? solidStyles : allCases.filter { !$0.isRandom })
+            .filter { isInSeason($0) }
         let choices = pool.filter { $0 != lastRandomPick }
         let pick = choices.randomElement() ?? pool.first ?? .glassmorphism
         lastRandomPick = pick
