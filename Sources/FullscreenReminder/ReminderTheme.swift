@@ -243,6 +243,10 @@ struct OceanBackground: View {
 }
 
 struct ChristmasBackground: View {
+    /// When this reminder appeared, so the snow on the ground can build up from then. Set on
+    /// appear: the view itself is made once and kept in `ReminderTheme.christmas`.
+    @State private var appeared: Double?
+
     var body: some View {
         AnimatedBackground { t, size in
             ZStack {
@@ -266,13 +270,13 @@ struct ChristmasBackground: View {
                         x: size.width * (0.84 + 0.05 * wave(t, period: 41, phase: 2)),
                         y: size.height * (0.25 + 0.05 * wave(t, period: 29, phase: 1))
                     )
-                // Snow lying along the bottom.
-                Glow(color: .white, opacity: 0.35, diameter: size.width * 0.6)
-                    .scaleEffect(x: 2.4, y: 0.35)
-                    .position(x: size.width * 0.5, y: size.height * 1.02)
                 Snowfall(time: t)
+                // Drawn over the flakes, so they land in it. Time stands at 0 when the background
+                // is still: then show a settled layer instead of growing one.
+                SnowDrift(depth: t == 0 ? 0.7 : SnowDrift.depth(after: t - (appeared ?? t)))
             }
         }
+        .onAppear { appeared = Date().timeIntervalSinceReferenceDate }
     }
 }
 
@@ -331,5 +335,51 @@ private struct Snowfall: View {
                 context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(flake.opacity)))
             }
         }
+    }
+}
+
+/// Snow lying on the ground, in soft drifts, building up while the reminder is open.
+private struct SnowDrift: View {
+    /// 0 bare ground ... 1 fully built up.
+    let depth: Double
+
+    /// Grows quickly at first, then more slowly: about two-thirds built after a minute.
+    static func depth(after seconds: Double) -> Double {
+        0.08 + 0.92 * (1 - exp(-max(seconds, 0) / 60))
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let maxHeight = size.height * 0.12 * depth
+            // A back layer a little lower and greyer, then the front layer, for some depth.
+            draw(in: &context, size: size, height: maxHeight * 0.8, phase: 1.7,
+                 color: Color(red: 0.78, green: 0.84, blue: 0.92))
+            draw(in: &context, size: size, height: maxHeight, phase: 0,
+                 color: Color(red: 0.96, green: 0.98, blue: 1.0))
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func draw(in context: inout GraphicsContext, size: CGSize, height: Double, phase: Double, color: Color) {
+        guard height > 0.5 else { return }
+        var path = Path()
+        path.move(to: CGPoint(x: 0, y: size.height))
+        let steps = 120
+        for step in 0...steps {
+            let x = Double(step) / Double(steps)
+            // Rolling drifts: a few slow waves added together, never below half the height.
+            let shape = 0.72
+                + 0.16 * sin(x * 2 * .pi * 1.3 + phase)
+                + 0.08 * sin(x * 2 * .pi * 3.1 + phase * 2.3)
+                + 0.04 * sin(x * 2 * .pi * 7.7 + phase * 0.6)
+            path.addLine(to: CGPoint(x: x * size.width, y: size.height - height * shape))
+        }
+        path.addLine(to: CGPoint(x: size.width, y: size.height))
+        path.closeSubpath()
+        context.fill(path, with: .linearGradient(
+            Gradient(colors: [color, color.opacity(0.85)]),
+            startPoint: CGPoint(x: 0, y: size.height - height),
+            endPoint: CGPoint(x: 0, y: size.height)
+        ))
     }
 }
