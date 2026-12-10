@@ -31,6 +31,8 @@ struct ReminderTheme {
             return paper
         case .christmas:
             return christmas
+        case .toasters:
+            return toasters
         }
     }
 
@@ -78,6 +80,16 @@ struct ReminderTheme {
         inProgressColor: Color(red: 1.0, green: 0.35, blue: 0.35),
         pillFill: Color(red: 0.0, green: 0.12, blue: 0.08).opacity(0.55),
         titleDesign: .serif
+    )
+
+    /// A nod to the 1990s screensavers: winged chrome toasters and slices of toast flying across
+    /// a night sky.
+    static let toasters = ReminderTheme(
+        background: AnyView(ToastersBackground()),
+        upcomingColor: Color(red: 1.0, green: 0.78, blue: 0.35),
+        inProgressColor: Color(red: 1.0, green: 0.4, blue: 0.35),
+        pillFill: .black.opacity(0.65),
+        titleDesign: .rounded
     )
 
     /// Light and calm: dark text on warm off-white.
@@ -380,6 +392,186 @@ private struct SnowDrift: View {
             Gradient(colors: [color, color.opacity(0.85)]),
             startPoint: CGPoint(x: 0, y: size.height - height),
             endPoint: CGPoint(x: 0, y: size.height)
+        ))
+    }
+}
+
+struct ToastersBackground: View {
+    var body: some View {
+        AnimatedBackground { t, _ in
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.01, green: 0.01, blue: 0.05),
+                        Color(red: 0.03, green: 0.03, blue: 0.12),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+                ToasterFlight(time: t)
+            }
+        }
+    }
+}
+
+/// Winged toasters and slices of toast flying from the top right to the bottom left, flapping as
+/// they go. As with the snow, every position comes from the time alone.
+private struct ToasterFlight: View {
+    let time: Double
+
+    private struct Flyer {
+        let isToast: Bool
+        let x: Double          // Start position across, 0...1
+        let y: Double          // Start position down, 0...1
+        let size: Double       // Width in points
+        let speed: Double      // Points a second
+        let flapPeriod: Double
+        let flapPhase: Double
+    }
+
+    /// Fixed flyers, the same every time, far ones first so near ones are drawn over them.
+    private static let flyers: [Flyer] = {
+        var seed: UInt64 = 0x7045_7E25
+        func random() -> Double {
+            seed ^= seed << 13
+            seed ^= seed >> 7
+            seed ^= seed << 17
+            return Double(seed % 1_000_000) / 1_000_000
+        }
+        return (0..<16).map { index in
+            let depth = random()  // 0 far, 1 near
+            return Flyer(
+                isToast: index % 4 == 3,
+                x: random(),
+                y: random(),
+                size: 55 + depth * 65,
+                speed: 35 + depth * 45,
+                flapPeriod: 0.7 + random() * 0.5,
+                flapPhase: random() * 2 * .pi
+            )
+        }
+        .sorted { $0.size < $1.size }
+    }()
+
+    private static let stars: [(x: Double, y: Double, r: Double, o: Double)] = {
+        var seed: UInt64 = 0x57A2_5EED
+        func random() -> Double {
+            seed ^= seed << 13
+            seed ^= seed >> 7
+            seed ^= seed << 17
+            return Double(seed % 1_000_000) / 1_000_000
+        }
+        return (0..<120).map { _ in (random(), random(), 0.5 + random(), 0.2 + random() * 0.5) }
+    }()
+
+    var body: some View {
+        Canvas { context, size in
+            for star in Self.stars {
+                let rect = CGRect(x: star.x * size.width, y: star.y * size.height, width: star.r * 2, height: star.r * 2)
+                context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(star.o)))
+            }
+            for flyer in Self.flyers {
+                let margin = flyer.size * 1.5
+                let spanX = size.width + 2 * margin
+                let spanY = size.height + 2 * margin
+                // Leftwards and down, about one step down for every two across.
+                let travel = time * flyer.speed
+                let x = positiveRemainder(flyer.x * spanX - travel, spanX) - margin
+                let y = positiveRemainder(flyer.y * spanY + travel * 0.5, spanY) - margin
+
+                var local = context
+                local.translateBy(x: x, y: y)
+                if flyer.isToast {
+                    local.rotate(by: .radians(0.15 * sin(time * 0.8 + flyer.flapPhase)))
+                    drawToast(in: &local, width: flyer.size * 0.6)
+                } else {
+                    let flap = sin(time * 2 * .pi / flyer.flapPeriod + flyer.flapPhase)
+                    local.rotate(by: .radians(-0.12 + 0.04 * flap))
+                    drawToaster(in: &local, width: flyer.size, flap: flap)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func positiveRemainder(_ value: Double, _ divisor: Double) -> Double {
+        let r = value.truncatingRemainder(dividingBy: divisor)
+        return r < 0 ? r + divisor : r
+    }
+
+    /// A rounded chrome toaster seen from the side, facing left, with a slice peeking out of the
+    /// slot, a lever at the back and a wing on each side. Centred on the origin.
+    private func drawToaster(in context: inout GraphicsContext, width s: Double, flap: Double) {
+        let h = s * 0.62
+        let wingRoot = CGPoint(x: s * 0.08, y: -h / 2 + s * 0.04)
+
+        // The far wing, behind everything, a little behind the near one and in shadow.
+        drawWing(in: &context, root: CGPoint(x: wingRoot.x + s * 0.1, y: wingRoot.y - s * 0.02),
+                 length: s * 0.6, flap: flap, shade: 0.6)
+
+        // Toast in the slot.
+        let toast = CGRect(x: -s * 0.3, y: -h / 2 - s * 0.13, width: s * 0.42, height: s * 0.2)
+        context.fill(Path(roundedRect: toast, cornerRadius: s * 0.06),
+                     with: .color(Color(red: 0.86, green: 0.6, blue: 0.3)))
+
+        // Body: brushed chrome, lighter at the top.
+        let body = Path(roundedRect: CGRect(x: -s / 2, y: -h / 2, width: s, height: h), cornerRadius: s * 0.16)
+        context.fill(body, with: .linearGradient(
+            Gradient(colors: [
+                Color(white: 0.95), Color(white: 0.72), Color(white: 0.5), Color(white: 0.78),
+            ]),
+            startPoint: CGPoint(x: 0, y: -h / 2), endPoint: CGPoint(x: 0, y: h / 2)
+        ))
+        context.stroke(body, with: .color(Color(white: 0.3)), lineWidth: max(1, s * 0.02))
+
+        // A shine along the top and a dark base strip.
+        var shine = Path()
+        shine.move(to: CGPoint(x: -s * 0.34, y: -h / 2 + s * 0.08))
+        shine.addLine(to: CGPoint(x: s * 0.1, y: -h / 2 + s * 0.08))
+        context.stroke(shine, with: .color(.white.opacity(0.8)),
+                       style: StrokeStyle(lineWidth: s * 0.035, lineCap: .round))
+        context.fill(Path(roundedRect: CGRect(x: -s * 0.46, y: h / 2 - s * 0.09, width: s * 0.92, height: s * 0.07),
+                          cornerRadius: s * 0.03),
+                     with: .color(Color(white: 0.25)))
+
+        // Lever at the back and a dial on the side.
+        context.fill(Path(roundedRect: CGRect(x: s * 0.47, y: -s * 0.06, width: s * 0.09, height: s * 0.07),
+                          cornerRadius: s * 0.02),
+                     with: .color(Color(white: 0.15)))
+        let dial = CGRect(x: s * 0.24, y: h / 2 - s * 0.24, width: s * 0.1, height: s * 0.1)
+        context.fill(Path(ellipseIn: dial), with: .color(Color(white: 0.2)))
+
+        drawWing(in: &context, root: wingRoot, length: s * 0.65, flap: flap, shade: 1)
+    }
+
+    /// A fan of four white feathers from `root`, swinging between raised (flap -1) and lowered
+    /// (flap 1). Swept back, since the toaster flies to the left.
+    private func drawWing(in context: inout GraphicsContext, root: CGPoint, length: Double, flap: Double, shade: Double) {
+        var wing = context
+        wing.translateBy(x: root.x, y: root.y)
+        wing.rotate(by: .radians(-1.0 + 0.85 * flap))
+        let fill = Color(white: 0.98 * shade)
+        let edge = Color(white: 0.55 * shade)
+        for feather in 0..<4 {
+            let i = Double(feather)
+            var f = wing
+            f.rotate(by: .radians(i * 0.24))
+            let l = length * (1 - i * 0.16)
+            let w = length * 0.22
+            let path = Path(ellipseIn: CGRect(x: 0, y: -w / 2, width: l, height: w))
+            f.fill(path, with: .color(fill))
+            f.stroke(path, with: .color(edge), lineWidth: max(0.75, length * 0.02))
+        }
+    }
+
+    /// A slice of golden toast with a darker crust, centred on the origin.
+    private func drawToast(in context: inout GraphicsContext, width s: Double) {
+        let rect = CGRect(x: -s / 2, y: -s / 2, width: s, height: s * 0.95)
+        let slice = Path(roundedRect: rect, cornerRadius: s * 0.22)
+        context.fill(slice, with: .color(Color(red: 0.62, green: 0.36, blue: 0.14)))
+        let inner = Path(roundedRect: rect.insetBy(dx: s * 0.09, dy: s * 0.09), cornerRadius: s * 0.15)
+        context.fill(inner, with: .radialGradient(
+            Gradient(colors: [Color(red: 0.98, green: 0.82, blue: 0.5), Color(red: 0.9, green: 0.64, blue: 0.3)]),
+            center: .zero, startRadius: 0, endRadius: s * 0.5
         ))
     }
 }

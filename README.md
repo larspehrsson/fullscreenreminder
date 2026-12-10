@@ -36,11 +36,11 @@ Pick a theme under **Settings → Reminder Style**; the eye button next to it sh
 | **Ocean** | **Paper** |
 | ![Ocean](docs/screenshots/reminder-ocean.png) | ![Paper](docs/screenshots/reminder-paper.png) |
 
-Glassmorphism and Classic show a blurred, darkened view of your desktop behind the reminder; the other themes cover it completely. Paper is a light theme, for anyone who finds dark, high-contrast screens too intense. **Christmas** is a snowy winter night with snow falling.
+Glassmorphism and Classic show a blurred, darkened view of your desktop behind the reminder; the other themes cover it completely. Paper is a light theme, for anyone who finds dark, high-contrast screens too intense. **Christmas** is a snowy winter night with snow falling. **Toasters** is a nod to the 1990s screensavers: winged chrome toasters and slices of toast flying across a starry night.
 
-Choose **Random** to get a different theme for every reminder, never the same one twice in a row. **Random (Solid)** does the same with only the themes that cover the desktop completely (Sunset, Neon, Ocean, Paper and Christmas). Christmas only comes up in Random during December; you can choose it yourself any time.
+Choose **Random** to get a different theme for every reminder, never the same one twice in a row. **Random (Solid)** does the same with only the themes that cover the desktop completely (Sunset, Neon, Ocean, Paper, Christmas and Toasters). Christmas only comes up in Random during December; you can choose it yourself any time.
 
-In Sunset, Neon and Ocean the light moves slowly: the sun sways, the neon glows circle each other, and the ocean swells to and fro. In Christmas, snow falls. Switch it off under **Settings → Reminders → Animate background**. Until you set that switch, the backgrounds stand still when **Reduce Motion** is on in macOS's Accessibility settings; once you turn it on, they move even with Reduce Motion on.
+In Sunset, Neon and Ocean the light moves slowly: the sun sways, the neon glows circle each other, and the ocean swells to and fro. In Christmas, snow falls. In Toasters, the toasters fly past, flapping their wings. Switch it off under **Settings → Reminders → Animate background**. Until you set that switch, the backgrounds stand still when **Reduce Motion** is on in macOS's Accessibility settings; once you turn it on, they move even with Reduce Motion on.
 
 ### Meetings in the menu bar
 

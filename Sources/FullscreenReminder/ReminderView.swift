@@ -52,7 +52,7 @@ struct ReminderView: View {
             switch displayedStyle {
             case .classic:
                 classicBody
-            case .glassmorphism, .sunset, .neon, .ocean, .paper, .christmas, .random, .randomSolid:
+            case .glassmorphism, .sunset, .neon, .ocean, .paper, .christmas, .toasters, .random, .randomSolid:
                 themedBody(ReminderTheme.theme(for: displayedStyle))
             }
         }
