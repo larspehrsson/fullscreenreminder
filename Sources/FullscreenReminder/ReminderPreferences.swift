@@ -114,7 +114,7 @@ struct ReminderPreferences {
             showAllDayEventsKey: true,
             showMeetingTitleInMenuKey: true,
             preferredLeadTimeKey: ReminderLeadTime.one.rawValue,
-            reminderStyleKey: ReminderStyle.glassmorphism.rawValue,
+            reminderStyleKey: ReminderStyle.random.rawValue,
             selectedCalendarIDsKey: [],
             daysToDisplayKey: defaultDaysToDisplay,
             menuBarLookaheadHoursKey: defaultMenuBarLookaheadHours,
@@ -188,8 +188,8 @@ struct ReminderPreferences {
 
     static var reminderStyle: ReminderStyle {
         get {
-            let raw = UserDefaults.standard.string(forKey: reminderStyleKey) ?? ReminderStyle.glassmorphism.rawValue
-            return ReminderStyle(rawValue: raw) ?? .glassmorphism
+            let raw = UserDefaults.standard.string(forKey: reminderStyleKey) ?? ReminderStyle.random.rawValue
+            return ReminderStyle(rawValue: raw) ?? .random
         }
         set {
             UserDefaults.standard.set(newValue.rawValue, forKey: reminderStyleKey)

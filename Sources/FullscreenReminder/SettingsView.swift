@@ -15,7 +15,7 @@ struct SettingsView: View {
     @AppStorage(ReminderPreferences.showAllDayEventsKey) private var showAllDayEvents = true
     @AppStorage(ReminderPreferences.showMeetingTitleInMenuKey) private var showMeetingTitleInMenu =
         true
-    @AppStorage(ReminderPreferences.reminderStyleKey) private var reminderStyle = ReminderStyle.glassmorphism
+    @AppStorage(ReminderPreferences.reminderStyleKey) private var reminderStyle = ReminderStyle.random
     @AppStorage(ReminderPreferences.daysToDisplayKey) private var daysToDisplay =
         ReminderPreferences.defaultDaysToDisplay
     @AppStorage(ReminderPreferences.menuBarLookaheadHoursKey) private var menuBarLookaheadHours =

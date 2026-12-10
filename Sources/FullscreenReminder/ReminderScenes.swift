@@ -422,8 +422,6 @@ private struct Starfield: View {
 // MARK: - Fish tank
 
 struct FishTankBackground: View {
-    let meeting: ReminderMeeting
-
     var body: some View {
         AnimatedBackground { t, _ in
             ZStack {
@@ -431,7 +429,7 @@ struct FishTankBackground: View {
                     colors: [rgb(0.10, 0.46, 0.66), rgb(0.04, 0.26, 0.45), rgb(0.02, 0.14, 0.28)],
                     startPoint: .top, endPoint: .bottom
                 )
-                FishTank(time: t, banner: meeting.title)
+                FishTank(time: t)
             }
         }
     }
@@ -439,7 +437,6 @@ struct FishTankBackground: View {
 
 private struct FishTank: View {
     let time: Double
-    let banner: String
 
     private struct Fish {
         let x: Double, y: Double
@@ -540,7 +537,7 @@ private struct FishTank: View {
                 var local = context
                 local.translateBy(x: x, y: y)
                 local.scaleBy(x: fish.direction, y: 1)
-                drawFish(in: &local, size: fish.size, color: fish.color, striped: fish.striped,
+                Self.drawFish(in: &local, size: fish.size, color: fish.color, striped: fish.striped,
                          wag: sin(time * (2 + fish.speed / 15) + fish.phase))
             }
 
@@ -555,13 +552,11 @@ private struct FishTank: View {
                                    with: .color(.white.opacity(0.5 * (1 - f * 0.6))), lineWidth: 1.2)
                 }
             }
-
-            drawBanner(in: &context, size: size)
         }
     }
 
     /// A round cartoon fish facing right, centred on the origin, its tail wagging.
-    private func drawFish(in context: inout GraphicsContext, size s: Double, color: (Double, Double, Double),
+    static func drawFish(in context: inout GraphicsContext, size s: Double, color: (Double, Double, Double),
                           striped: Bool, wag: Double) {
         let main = rgb(color.0, color.1, color.2)
         let dark = rgb(color.0 * 0.7, color.1 * 0.7, color.2 * 0.7)
@@ -598,46 +593,101 @@ private struct FishTank: View {
         context.fill(Path(ellipseIn: eye), with: .color(.white))
         context.fill(Path(ellipseIn: CGRect(x: 0.27 * s, y: -0.1 * s, width: 0.08 * s, height: 0.08 * s)), with: .color(.black))
     }
+}
 
-    /// A big fish swimming right along the top, towing the meeting's name on a banner.
-    private func drawBanner(in context: inout GraphicsContext, size: CGSize) {
-        let title = banner.count > 48 ? String(banner.prefix(47)) + "…" : banner
-        let text = context.resolve(Text(title)
-            .font(.system(size: 24, weight: .semibold, design: .rounded))
-            .foregroundColor(rgb(0.25, 0.16, 0.08)))
-        let textSize = text.measure(in: CGSize(width: size.width * 0.7, height: 200))
-        let bannerSize = CGSize(width: textSize.width + 44, height: textSize.height + 18)
+/// A fish swimming to and fro across the screen at `row` (0 top ... 1 bottom), towing `content` on
+/// a short line. It slows to turn at each side, and holds still while the pointer is over what it
+/// tows, so a button can be clicked. Stands still with the background when animation is off.
+struct TowingFish<Content: View>: View {
+    let row: Double
+    /// Points a second, at full speed in the middle.
+    let speed: Double
+    /// 0...1: where along its swim it starts, so fish on different lines aren't in step.
+    let start: Double
+    let color: (Double, Double, Double)
+    @ViewBuilder let content: () -> Content
 
-        let fishSize = 100.0
-        let rope = 46.0
-        let length = fishSize * 0.8 + rope + bannerSize.width
-        // At a standstill, put it where it can be read.
-        let x = wrapped(size.width * 0.75 + time * 60, size.width + length + 120) - 60
-        let y = size.height * 0.13 + 8 * sin(time * 0.9)
+    @AppStorage(ReminderPreferences.animateBackgroundKey) private var animate: Bool?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var contentSize: CGSize = .zero
+    /// Seconds spent held still so far, and when the current hold began.
+    @State private var held: Double = 0
+    @State private var holdStart: Double?
+
+    private let fishSize = 70.0
+    private let line = 34.0
+
+    var body: some View {
+        let moving = animate ?? !reduceMotion
+        GeometryReader { proxy in
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moving || holdStart != nil)) { context in
+                let clock = context.date.timeIntervalSinceReferenceDate
+                let time = moving ? (holdStart ?? clock) - held : 0
+                let pose = pose(at: time, in: proxy.size)
+                ZStack {
+                    Canvas { canvas, _ in draw(pose, time: time, in: &canvas) }
+                        .allowsHitTesting(false)
+                    content()
+                        .fixedSize()
+                        .background(GeometryReader { inner in
+                            Color.clear
+                                .onAppear { contentSize = inner.size }
+                                .onChange(of: inner.size) { contentSize = $0 }
+                        })
+                        .onHover { hold($0) }
+                        .position(pose.anchor)
+                }
+            }
+        }
+    }
+
+    private struct Pose {
+        /// Centre of what is towed.
+        var anchor: CGPoint
+        var fish: CGPoint
+        /// 1 swimming right, -1 left.
+        var facing: Double
+    }
+
+    private func pose(at time: Double, in size: CGSize) -> Pose {
+        let half = contentSize.width / 2
+        let reach = half + line + fishSize / 2  // From the middle of what is towed to the fish.
+        let low = 20 + reach + fishSize / 2
+        let span = max(size.width - 2 * low, 1)
+        // Along and back as a smooth swing, at `speed` in the middle and slowing to turn at each side.
+        let angle = 2 * time * speed / span + start * 2 * .pi
+        let x = low + span * (1 - cos(angle)) / 2
+        let heading = sin(angle)
+        // The fish leads; near a turn it swims back past behind what it tows.
+        let lead = min(max(heading * 3, -1), 1)
+        let y = size.height * row + 8 * sin(time * 0.8 + start * 10)
+        return Pose(anchor: CGPoint(x: x, y: y),
+                    fish: CGPoint(x: x + lead * reach, y: y + 4 * sin(time * 1.7 + start * 5)),
+                    facing: heading >= 0 ? 1 : -1)
+    }
+
+    private func draw(_ pose: Pose, time: Double, in context: inout GraphicsContext) {
+        let tail = CGPoint(x: pose.fish.x - pose.facing * fishSize * 0.75, y: pose.fish.y)
+        var rope = Path()
+        rope.move(to: tail)
+        rope.addQuadCurve(to: pose.anchor,
+                          control: CGPoint(x: (tail.x + pose.anchor.x) / 2, y: max(tail.y, pose.anchor.y) + 12))
+        context.stroke(rope, with: .color(.white.opacity(0.55)), lineWidth: 1.5)
 
         var fish = context
-        fish.translateBy(x: x, y: y)
-        drawFish(in: &fish, size: fishSize, color: (1.0, 0.8, 0.2), striped: false, wag: sin(time * 6))
+        fish.translateBy(x: pose.fish.x, y: pose.fish.y)
+        fish.scaleBy(x: pose.facing, y: 1)
+        FishTank.drawFish(in: &fish, size: fishSize, color: color, striped: false, wag: sin(time * 6 + start * 9))
+    }
 
-        let tail = CGPoint(x: x - fishSize * 0.75, y: y)
-        let bannerRight = tail.x - rope
-        let lag = 6 * sin(time * 0.9 - 0.8)  // The banner follows the bob a moment later.
-        let rect = CGRect(x: bannerRight - bannerSize.width, y: y + lag - bannerSize.height / 2,
-                          width: bannerSize.width, height: bannerSize.height)
-
-        var line = Path()
-        line.move(to: tail)
-        line.addQuadCurve(to: CGPoint(x: bannerRight, y: rect.midY), control: CGPoint(x: (tail.x + bannerRight) / 2, y: max(tail.y, rect.midY) + 10))
-        context.stroke(line, with: .color(rgb(0.55, 0.42, 0.28)), lineWidth: 2)
-
-        var sign = context
-        sign.translateBy(x: rect.midX, y: rect.midY)
-        sign.rotate(by: .radians(0.03 * sin(time * 1.3)))
-        let card = Path(roundedRect: CGRect(x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height),
-                        cornerRadius: 10)
-        sign.fill(card, with: .color(rgb(0.99, 0.96, 0.87)))
-        sign.stroke(card, with: .color(rgb(0.55, 0.42, 0.28)), lineWidth: 2)
-        sign.draw(text, at: .zero, anchor: .center)
+    private func hold(_ hovering: Bool) {
+        let clock = Date().timeIntervalSinceReferenceDate
+        if hovering, holdStart == nil {
+            holdStart = clock
+        } else if !hovering, let began = holdStart {
+            held += clock - began
+            holdStart = nil
+        }
     }
 }
 

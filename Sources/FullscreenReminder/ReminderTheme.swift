@@ -40,7 +40,7 @@ struct ReminderTheme {
         case .starfield:
             return starfield(meeting)
         case .fishTank:
-            return fishTank(meeting)
+            return fishTank
         case .tricky:
             return tricky
         }
@@ -136,16 +136,14 @@ struct ReminderTheme {
         )
     }
 
-    /// An aquarium; one fish tows a banner with the meeting's name.
-    static func fishTank(_ meeting: ReminderMeeting) -> ReminderTheme {
-        ReminderTheme(
-            background: AnyView(FishTankBackground(meeting: meeting)),
-            upcomingColor: Color(red: 1.0, green: 0.9, blue: 0.5),
-            inProgressColor: Color(red: 1.0, green: 0.5, blue: 0.45),
-            pillFill: Color(red: 0.0, green: 0.08, blue: 0.18).opacity(0.55),
-            titleDesign: .rounded
-        )
-    }
+    /// An aquarium. `ReminderView` has fish tow the name, countdown and buttons around in it.
+    static let fishTank = ReminderTheme(
+        background: AnyView(FishTankBackground()),
+        upcomingColor: Color(red: 1.0, green: 0.9, blue: 0.5),
+        inProgressColor: Color(red: 1.0, green: 0.5, blue: 0.45),
+        pillFill: Color(red: 0.0, green: 0.08, blue: 0.18).opacity(0.55),
+        titleDesign: .rounded
+    )
 
     /// Playful drifting stripes. The fun is in `ReminderView`: the Dismiss button runs away.
     static let tricky = ReminderTheme(

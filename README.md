@@ -28,7 +28,7 @@ FullscreenReminder takes the whole screen instead. It can't slide out of view, i
 
 Pick a theme under **Settings → Reminder Style**; the eye button next to it shows a preview.
 
-| Glassmorphism (default) | Classic |
+| Glassmorphism | Classic |
 | --- | --- |
 | ![Glassmorphism](docs/screenshots/reminder-glassmorphism.png) | ![Classic](docs/screenshots/reminder-classic.png) |
 | **Sunset** | **Neon** |
@@ -36,9 +36,9 @@ Pick a theme under **Settings → Reminder Style**; the eye button next to it sh
 | **Ocean** | **Paper** |
 | ![Ocean](docs/screenshots/reminder-ocean.png) | ![Paper](docs/screenshots/reminder-paper.png) |
 
-Glassmorphism and Classic show a blurred, darkened view of your desktop behind the reminder; the other themes cover it completely. Paper is a light theme, for anyone who finds dark, high-contrast screens too intense. **Christmas** is a snowy winter night with snow falling. **Toasters** is a nod to the 1990s screensavers: winged chrome toasters and slices of toast flying across a starry night. **Coffee** fills the screen with coffee as the meeting gets closer; once it starts, the steam stops and the coffee goes cold. **Hourglass** runs out by the start, then turns over and runs red through the meeting. **Starfield** flies through the stars, faster and faster as the meeting nears. **Fish Tank** is an aquarium where one fish tows a banner with the meeting's name. **Tricky** is a prank: the Dismiss button runs away from the pointer for a while before giving up. Escape always closes the reminder.
+Glassmorphism and Classic show a blurred, darkened view of your desktop behind the reminder; the other themes cover it completely. Paper is a light theme, for anyone who finds dark, high-contrast screens too intense. **Christmas** is a snowy winter night with snow falling. **Toasters** is a nod to the 1990s screensavers: winged chrome toasters and slices of toast flying across a starry night. **Coffee** fills the screen with coffee as the meeting gets closer; once it starts, the steam stops and the coffee goes cold. **Hourglass** runs out by the start, then turns over and runs red through the meeting. **Starfield** flies through the stars, faster and faster as the meeting nears. **Fish Tank** is an aquarium where nothing stands still: fish tow the meeting's name, the time and countdown, and the buttons to and fro across the screen, and stop while the pointer is over what they tow. **Tricky** is a prank: the Dismiss button runs away from the pointer for a while before giving up. Escape always closes the reminder.
 
-Choose **Random** to get a different theme for every reminder, never the same one twice in a row. **Random (Solid)** does the same with only the themes that cover the desktop completely (Sunset, Neon, Ocean, Paper, Christmas, Toasters, Coffee, Hourglass, Starfield and Fish Tank). Christmas only comes up in Random during December, and Tricky only on 1 April; you can choose it yourself any time.
+**Random**, the default, gives you a different theme for every reminder, never the same one twice in a row. **Random (Solid)** does the same with only the themes that cover the desktop completely (Sunset, Neon, Ocean, Paper, Christmas, Toasters, Coffee, Hourglass, Starfield and Fish Tank). Christmas only comes up in Random during December, and Tricky only on 1 April; you can choose it yourself any time.
 
 In Sunset, Neon and Ocean the light moves slowly: the sun sways, the neon glows circle each other, and the ocean swells to and fro. In Christmas, snow falls. In Toasters, the toasters fly past, flapping their wings; the steam, sand, stars and fish move in the others. Coffee and Hourglass still follow the countdown when the background stands still. Switch it off under **Settings → Reminders → Animate background**. Until you set that switch, the backgrounds stand still when **Reduce Motion** is on in macOS's Accessibility settings; once you turn it on, they move even with Reduce Motion on.
 

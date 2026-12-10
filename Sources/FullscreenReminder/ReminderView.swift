@@ -24,7 +24,7 @@ struct VisualEffectView: NSViewRepresentable {
 
 struct ReminderView: View {
     var event: EKEvent
-    @AppStorage(ReminderPreferences.reminderStyleKey) private var style = ReminderStyle.glassmorphism
+    @AppStorage(ReminderPreferences.reminderStyleKey) private var style = ReminderStyle.random
     @AppStorage(ReminderPreferences.snoozeMinutesKey) private var snoozeMinutes =
         ReminderPreferences.defaultSnoozeMinutes
     @State private var infoLine: String?
@@ -98,98 +98,52 @@ struct ReminderView: View {
                         .onChange(of: proxy.size) { screenSize = $0 }
                 })
 
-            // Content
-            VStack(spacing: 32) {
-                // Header: Icon
-                if let icon = appIcon {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 80, height: 80)
-                        .cornerRadius(20)
-                        .shadow(color: .black.opacity(0.3), radius: 10, x: 0, y: 5)
-                }
+            if displayedStyle == .fishTank {
+                swimmingContent(theme, infoColor: infoColor)
+            } else {
+                VStack(spacing: 32) {
+                    if let icon = appIcon {
+                        Image(nsImage: icon)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 80, height: 80)
+                            .cornerRadius(20)
+                            .shadow(color: .black.opacity(0.3), radius: 10, x: 0, y: 5)
+                    }
 
-                // Main Info
-                VStack(spacing: 12) {
-                    Text(event.title)
-                        .font(.system(size: 42, weight: .bold, design: theme.titleDesign))
-                        .multilineTextAlignment(.center)
-                        .foregroundColor(theme.titleColor)
-                        .shadow(color: theme.glowColor ?? .black.opacity(0.33), radius: theme.glowColor == nil ? 2 : 14)
-                        .padding(.horizontal)
+                    VStack(spacing: 12) {
+                        titleText(theme)
+                            .padding(.horizontal)
+                        timeRangeText(theme)
+                    }
 
-                    Text(timeRange)
-                        .font(.system(size: 24, weight: .medium, design: .rounded))
-                        .foregroundColor(theme.secondaryColor)
-                }
+                    countdownPill(theme, infoColor: infoColor)
 
-                // Countdown / Status
-                if let infoLine {
-                    Text(infoLine)
-                        .font(.system(size: 20, weight: .semibold, design: .monospaced))
-                        .foregroundColor(infoColor)
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 10)
-                        .background(
-                            Capsule()
-                                .fill(theme.pillFill)
-                        )
-                        .overlay(
-                            Capsule()
-                                .stroke(infoColor.opacity(theme.glowColor == nil ? 0.5 : 0.9), lineWidth: theme.glowColor == nil ? 1 : 2)
-                        )
-                        .shadow(color: theme.glowColor == nil ? .clear : infoColor.opacity(0.8), radius: 12)
-                }
-
-                // Actions
-                HStack(spacing: 24) {
-                    if let url = event.url {
-                        ActionButton(title: "Join Meeting", icon: "video.fill", color: .green, fillOpacity: theme.buttonOpacity) {
-                            NSWorkspace.shared.open(url)
-                            closeWindow()
+                    HStack(spacing: 24) {
+                        joinButtons(theme)
+                        if canSnooze {
+                            snoozeButton(theme)
                         }
+                        dismissButton(theme)
+                            .background(GeometryReader { proxy in
+                                Color.clear
+                                    .onAppear { noteDismissFrame(proxy.frame(in: .named(Self.space))) }
+                                    .onChange(of: proxy.frame(in: .named(Self.space))) { noteDismissFrame($0) }
+                            })
+                            .offset(dodgeOffset)
+                            .zIndex(1)
                     }
-                    
-                    if let googleMeetURL = googleMeetURL(from: event) {
-                        ActionButton(title: isShiftPressed ? "Automatically join" : "Join Google Meet", icon: "video.circle.fill", color: .blue, fillOpacity: theme.buttonOpacity) {
-                            if isShiftPressed {
-                                scheduleAutoJoin(googleMeetURL)
-                            } else {
-                                NSWorkspace.shared.open(googleMeetURL)
-                            }
-                            closeWindow()
-                        }
-                    }
+                    .padding(.top, 16)
 
-                    if canSnooze {
-                        ActionButton(title: snoozeLabel, icon: "zzz", color: .orange, fillOpacity: theme.buttonOpacity) {
-                            snoozeReminder()
-                            closeWindow()
-                        }
+                    if isTricky && dodges >= 3 && dodges < dodgeLimit {
+                        Text("Psst: Esc works too.")
+                            .font(.callout)
+                            .foregroundColor(theme.secondaryColor.opacity(0.8))
+                            .transition(.opacity)
                     }
-
-                    ActionButton(title: isShiftPressed ? "Dismiss All" : dismissTitle, icon: "xmark", color: .gray, fillOpacity: theme.buttonOpacity) {
-                        dismissReminder()
-                    }
-                    .background(GeometryReader { proxy in
-                        Color.clear
-                            .onAppear { noteDismissFrame(proxy.frame(in: .named(Self.space))) }
-                            .onChange(of: proxy.frame(in: .named(Self.space))) { noteDismissFrame($0) }
-                    })
-                    .offset(dodgeOffset)
-                    .zIndex(1)
                 }
-                .padding(.top, 16)
-
-                if isTricky && dodges >= 3 && dodges < dodgeLimit {
-                    Text("Psst: Esc works too.")
-                        .font(.callout)
-                        .foregroundColor(theme.secondaryColor.opacity(0.8))
-                        .transition(.opacity)
-                }
+                .padding(40)
             }
-            .padding(40)
         }
         .coordinateSpace(name: Self.space)
         .onContinuousHover(coordinateSpace: .named(Self.space)) { phase in
@@ -198,6 +152,118 @@ struct ReminderView: View {
             }
         }
         .environment(\.colorScheme, theme.colorScheme)
+    }
+
+    // MARK: Pieces, shared by the usual layout and Fish Tank's
+
+    private func titleText(_ theme: ReminderTheme) -> some View {
+        Text(event.title)
+            .font(.system(size: 42, weight: .bold, design: theme.titleDesign))
+            .multilineTextAlignment(.center)
+            .foregroundColor(theme.titleColor)
+            .shadow(color: theme.glowColor ?? .black.opacity(0.33), radius: theme.glowColor == nil ? 2 : 14)
+    }
+
+    private func timeRangeText(_ theme: ReminderTheme) -> some View {
+        Text(timeRange)
+            .font(.system(size: 24, weight: .medium, design: .rounded))
+            .foregroundColor(theme.secondaryColor)
+    }
+
+    @ViewBuilder
+    private func countdownPill(_ theme: ReminderTheme, infoColor: Color) -> some View {
+        if let infoLine {
+            Text(infoLine)
+                .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                .foregroundColor(infoColor)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 10)
+                .background(
+                    Capsule()
+                        .fill(theme.pillFill)
+                )
+                .overlay(
+                    Capsule()
+                        .stroke(infoColor.opacity(theme.glowColor == nil ? 0.5 : 0.9), lineWidth: theme.glowColor == nil ? 1 : 2)
+                )
+                .shadow(color: theme.glowColor == nil ? .clear : infoColor.opacity(0.8), radius: 12)
+        }
+    }
+
+    private var hasJoinButton: Bool {
+        event.url != nil || googleMeetURL(from: event) != nil
+    }
+
+    @ViewBuilder
+    private func joinButtons(_ theme: ReminderTheme) -> some View {
+        if let url = event.url {
+            ActionButton(title: "Join Meeting", icon: "video.fill", color: .green, fillOpacity: theme.buttonOpacity) {
+                NSWorkspace.shared.open(url)
+                closeWindow()
+            }
+        }
+
+        if let googleMeetURL = googleMeetURL(from: event) {
+            ActionButton(title: isShiftPressed ? "Automatically join" : "Join Google Meet", icon: "video.circle.fill", color: .blue, fillOpacity: theme.buttonOpacity) {
+                if isShiftPressed {
+                    scheduleAutoJoin(googleMeetURL)
+                } else {
+                    NSWorkspace.shared.open(googleMeetURL)
+                }
+                closeWindow()
+            }
+        }
+    }
+
+    private func snoozeButton(_ theme: ReminderTheme) -> some View {
+        ActionButton(title: snoozeLabel, icon: "zzz", color: .orange, fillOpacity: theme.buttonOpacity) {
+            snoozeReminder()
+            closeWindow()
+        }
+    }
+
+    private func dismissButton(_ theme: ReminderTheme) -> some View {
+        ActionButton(title: isShiftPressed ? "Dismiss All" : dismissTitle, icon: "xmark", color: .gray, fillOpacity: theme.buttonOpacity) {
+            dismissReminder()
+        }
+    }
+
+    // MARK: Fish Tank
+
+    /// Nothing stands still: fish tow the name, the time and countdown, and the buttons to and fro,
+    /// each on its own line across the screen, and stop while the pointer is over what they tow.
+    private func swimmingContent(_ theme: ReminderTheme, infoColor: Color) -> some View {
+        ZStack {
+            TowingFish(row: 0.2, speed: 38, start: 0.1, color: (1.0, 0.8, 0.2)) {
+                titleText(theme)
+                    .lineLimit(2)
+                    .frame(maxWidth: 640)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: 18).fill(theme.pillFill))
+            }
+            TowingFish(row: 0.4, speed: 30, start: 0.55, color: (1.0, 0.45, 0.6)) {
+                VStack(spacing: 10) {
+                    timeRangeText(theme)
+                    countdownPill(theme, infoColor: infoColor)
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 18).fill(theme.pillFill))
+            }
+            if hasJoinButton {
+                TowingFish(row: 0.58, speed: 26, start: 0.3, color: (0.55, 0.9, 0.5)) {
+                    HStack(spacing: 16) { joinButtons(theme) }
+                }
+            }
+            if canSnooze {
+                TowingFish(row: 0.73, speed: 34, start: 0.8, color: (0.35, 0.65, 1.0)) {
+                    snoozeButton(theme)
+                }
+            }
+            TowingFish(row: 0.87, speed: 29, start: 0.05, color: (0.75, 0.5, 1.0)) {
+                dismissButton(theme)
+            }
+        }
     }
 
     // MARK: Tricky
