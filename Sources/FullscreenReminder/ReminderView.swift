@@ -38,7 +38,9 @@ struct ReminderView: View {
     @State private var dodgeOffset: CGSize = .zero
     @State private var dodges = 0
     @State private var dodgeLimit = Int.random(in: 6...9)
+    /// The Dismiss button's size, and where its centre sat before it first ran.
     @State private var dismissFrame: CGRect = .zero
+    @State private var dismissHome: CGPoint?
     @State private var screenSize: CGSize = .zero
 
     init(event: EKEvent) {
@@ -171,10 +173,9 @@ struct ReminderView: View {
                         dismissReminder()
                     }
                     .background(GeometryReader { proxy in
-                        // Where the button sits before it runs; read before the offset moves it.
                         Color.clear
-                            .onAppear { dismissFrame = proxy.frame(in: .named(Self.space)) }
-                            .onChange(of: proxy.frame(in: .named(Self.space))) { dismissFrame = $0 }
+                            .onAppear { noteDismissFrame(proxy.frame(in: .named(Self.space))) }
+                            .onChange(of: proxy.frame(in: .named(Self.space))) { noteDismissFrame($0) }
                     })
                     .offset(dodgeOffset)
                     .zIndex(1)
@@ -213,11 +214,23 @@ struct ReminderView: View {
         return Self.dodgeTitles[min(dodges, Self.dodgeTitles.count - 1)]
     }
 
+    private func noteDismissFrame(_ frame: CGRect) {
+        dismissFrame = frame
+        // Before it has run, the reading is its home; the window can also move to another screen.
+        if dodgeOffset == .zero {
+            dismissHome = CGPoint(x: frame.midX, y: frame.midY)
+        }
+    }
+
     /// In Tricky, when the pointer comes near the Dismiss button, jump somewhere else on the
     /// screen, well away from the pointer and the text. Gives up after `dodgeLimit` jumps.
     private func dodgeIfNeeded(from pointer: CGPoint) {
-        guard isTricky, dodges < dodgeLimit, dismissFrame != .zero, screenSize != .zero else { return }
-        let current = dismissFrame.offsetBy(dx: dodgeOffset.width, dy: dodgeOffset.height)
+        guard isTricky, dodges < dodgeLimit, let home = dismissHome, screenSize != .zero else { return }
+        // Worked out from home and the offset, not read back, so it is right whether or not a
+        // reading taken inside the offset includes it.
+        let current = CGRect(x: home.x + dodgeOffset.width - dismissFrame.width / 2,
+                             y: home.y + dodgeOffset.height - dismissFrame.height / 2,
+                             width: dismissFrame.width, height: dismissFrame.height)
         guard current.insetBy(dx: -60, dy: -60).contains(pointer) else { return }
 
         let halfWidth = dismissFrame.width / 2 + 30
@@ -239,7 +252,7 @@ struct ReminderView: View {
         }
         guard let target else { return }
         withAnimation(.spring(response: 0.3, dampingFraction: 0.65)) {
-            dodgeOffset = CGSize(width: target.x - dismissFrame.midX, height: target.y - dismissFrame.midY)
+            dodgeOffset = CGSize(width: target.x - home.x, height: target.y - home.y)
             dodges += 1
         }
     }
