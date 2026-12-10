@@ -34,6 +34,12 @@ struct ReminderView: View {
     @State private var modifierFlagsMonitor: Any?
     /// Drawn once per reminder window, so a random style keeps one look while it is open.
     @State private var randomStyle: ReminderStyle?
+    // Tricky: where the Dismiss button has run to, and how many times.
+    @State private var dodgeOffset: CGSize = .zero
+    @State private var dodges = 0
+    @State private var dodgeLimit = Int.random(in: 6...9)
+    @State private var dismissFrame: CGRect = .zero
+    @State private var screenSize: CGSize = .zero
 
     init(event: EKEvent) {
         self.event = event
@@ -52,8 +58,9 @@ struct ReminderView: View {
             switch displayedStyle {
             case .classic:
                 classicBody
-            case .glassmorphism, .sunset, .neon, .ocean, .paper, .christmas, .toasters, .random, .randomSolid:
-                themedBody(ReminderTheme.theme(for: displayedStyle))
+            case .glassmorphism, .sunset, .neon, .ocean, .paper, .christmas, .toasters, .coffee, .hourglass,
+                 .starfield, .fishTank, .tricky, .random, .randomSolid:
+                themedBody(ReminderTheme.theme(for: displayedStyle, meeting: ReminderMeeting(event: event)))
             }
         }
         .onAppear {
@@ -83,6 +90,11 @@ struct ReminderView: View {
         return ZStack {
             theme.background
                 .edgesIgnoringSafeArea(.all)
+                .background(GeometryReader { proxy in
+                    Color.clear
+                        .onAppear { screenSize = proxy.size }
+                        .onChange(of: proxy.size) { screenSize = $0 }
+                })
 
             // Content
             VStack(spacing: 32) {
@@ -155,15 +167,81 @@ struct ReminderView: View {
                         }
                     }
 
-                    ActionButton(title: isShiftPressed ? "Dismiss All" : "Dismiss", icon: "xmark", color: .gray, fillOpacity: theme.buttonOpacity) {
+                    ActionButton(title: isShiftPressed ? "Dismiss All" : dismissTitle, icon: "xmark", color: .gray, fillOpacity: theme.buttonOpacity) {
                         dismissReminder()
                     }
+                    .background(GeometryReader { proxy in
+                        // Where the button sits before it runs; read before the offset moves it.
+                        Color.clear
+                            .onAppear { dismissFrame = proxy.frame(in: .named(Self.space)) }
+                            .onChange(of: proxy.frame(in: .named(Self.space))) { dismissFrame = $0 }
+                    })
+                    .offset(dodgeOffset)
+                    .zIndex(1)
                 }
                 .padding(.top, 16)
+
+                if isTricky && dodges >= 3 && dodges < dodgeLimit {
+                    Text("Psst: Esc works too.")
+                        .font(.callout)
+                        .foregroundColor(theme.secondaryColor.opacity(0.8))
+                        .transition(.opacity)
+                }
             }
             .padding(40)
         }
+        .coordinateSpace(name: Self.space)
+        .onContinuousHover(coordinateSpace: .named(Self.space)) { phase in
+            if case .active(let location) = phase {
+                dodgeIfNeeded(from: location)
+            }
+        }
         .environment(\.colorScheme, theme.colorScheme)
+    }
+
+    // MARK: Tricky
+
+    private static let space = "reminder"
+    private static let dodgeTitles = ["Dismiss", "Nope", "Too slow!", "Over here!", "Missed me", "Almost…",
+                                      "Try again", "So close", "Getting warmer"]
+
+    private var isTricky: Bool { displayedStyle == .tricky }
+
+    private var dismissTitle: String {
+        guard isTricky else { return "Dismiss" }
+        if dodges >= dodgeLimit { return "Fine. Dismiss" }
+        return Self.dodgeTitles[min(dodges, Self.dodgeTitles.count - 1)]
+    }
+
+    /// In Tricky, when the pointer comes near the Dismiss button, jump somewhere else on the
+    /// screen, well away from the pointer and the text. Gives up after `dodgeLimit` jumps.
+    private func dodgeIfNeeded(from pointer: CGPoint) {
+        guard isTricky, dodges < dodgeLimit, dismissFrame != .zero, screenSize != .zero else { return }
+        let current = dismissFrame.offsetBy(dx: dodgeOffset.width, dy: dodgeOffset.height)
+        guard current.insetBy(dx: -60, dy: -60).contains(pointer) else { return }
+
+        let halfWidth = dismissFrame.width / 2 + 30
+        let halfHeight = dismissFrame.height / 2 + 30
+        let middle = CGRect(x: screenSize.width * 0.25, y: screenSize.height * 0.25,
+                            width: screenSize.width * 0.5, height: screenSize.height * 0.5)
+        var target: CGPoint?
+        for _ in 0..<40 {
+            let candidate = CGPoint(
+                x: CGFloat.random(in: halfWidth...max(halfWidth, screenSize.width - halfWidth)),
+                y: CGFloat.random(in: halfHeight...max(halfHeight, screenSize.height - halfHeight))
+            )
+            let spot = CGRect(x: candidate.x - halfWidth, y: candidate.y - halfHeight,
+                              width: halfWidth * 2, height: halfHeight * 2)
+            if hypot(candidate.x - pointer.x, candidate.y - pointer.y) > 320, !spot.intersects(middle) {
+                target = candidate
+                break
+            }
+        }
+        guard let target else { return }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.65)) {
+            dodgeOffset = CGSize(width: target.x - dismissFrame.midX, height: target.y - dismissFrame.midY)
+            dodges += 1
+        }
     }
 
     var classicBody: some View {

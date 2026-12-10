@@ -175,7 +175,7 @@ struct SettingsView: View {
                 Text("Animate background")
                 Text(animateBackground == nil && reduceMotion
                      ? "Off because Reduce Motion is on. Turn on to animate anyway."
-                     : "Slowly moving light in Sunset, Neon and Ocean; falling snow in Christmas; toasters flying in Toasters.")
+                     : "Moving light in Sunset, Neon and Ocean; snow, toasters, steam, sand, stars and fish in the others.")
             }
         }
 

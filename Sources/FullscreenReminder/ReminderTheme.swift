@@ -17,7 +17,7 @@ struct ReminderTheme {
     var buttonOpacity: Double = 0.7
     var colorScheme: ColorScheme = .dark
 
-    static func theme(for style: ReminderStyle) -> ReminderTheme {
+    static func theme(for style: ReminderStyle, meeting: ReminderMeeting) -> ReminderTheme {
         switch style {
         case .classic, .glassmorphism, .random, .randomSolid:
             return glassmorphism
@@ -33,6 +33,16 @@ struct ReminderTheme {
             return christmas
         case .toasters:
             return toasters
+        case .coffee:
+            return coffee(meeting)
+        case .hourglass:
+            return hourglass(meeting)
+        case .starfield:
+            return starfield(meeting)
+        case .fishTank:
+            return fishTank(meeting)
+        case .tricky:
+            return tricky
         }
     }
 
@@ -92,6 +102,60 @@ struct ReminderTheme {
         titleDesign: .rounded
     )
 
+    /// The screen is a cup filling with coffee as the meeting nears, steaming; once the meeting
+    /// is under way the coffee goes cold.
+    static func coffee(_ meeting: ReminderMeeting) -> ReminderTheme {
+        ReminderTheme(
+            background: AnyView(CoffeeBackground(meeting: meeting)),
+            upcomingColor: Color(red: 1.0, green: 0.86, blue: 0.62),
+            inProgressColor: Color(red: 1.0, green: 0.48, blue: 0.4),
+            pillFill: .black.opacity(0.45),
+            titleDesign: .serif
+        )
+    }
+
+    /// A big hourglass running out by the start; then it turns over and runs red through the meeting.
+    static func hourglass(_ meeting: ReminderMeeting) -> ReminderTheme {
+        ReminderTheme(
+            background: AnyView(HourglassBackground(meeting: meeting)),
+            upcomingColor: Color(red: 1.0, green: 0.82, blue: 0.45),
+            inProgressColor: Color(red: 1.0, green: 0.45, blue: 0.4),
+            pillFill: .black.opacity(0.5),
+            titleDesign: .serif
+        )
+    }
+
+    /// Flying through the stars, faster and faster as the meeting nears.
+    static func starfield(_ meeting: ReminderMeeting) -> ReminderTheme {
+        ReminderTheme(
+            background: AnyView(StarfieldBackground(meeting: meeting)),
+            secondaryColor: Color(red: 0.78, green: 0.86, blue: 1.0),
+            upcomingColor: Color(red: 0.55, green: 0.9, blue: 1.0),
+            inProgressColor: Color(red: 1.0, green: 0.45, blue: 0.5),
+            pillFill: .black.opacity(0.6)
+        )
+    }
+
+    /// An aquarium; one fish tows a banner with the meeting's name.
+    static func fishTank(_ meeting: ReminderMeeting) -> ReminderTheme {
+        ReminderTheme(
+            background: AnyView(FishTankBackground(meeting: meeting)),
+            upcomingColor: Color(red: 1.0, green: 0.9, blue: 0.5),
+            inProgressColor: Color(red: 1.0, green: 0.5, blue: 0.45),
+            pillFill: Color(red: 0.0, green: 0.08, blue: 0.18).opacity(0.55),
+            titleDesign: .rounded
+        )
+    }
+
+    /// Playful drifting stripes. The fun is in `ReminderView`: the Dismiss button runs away.
+    static let tricky = ReminderTheme(
+        background: AnyView(TrickyBackground()),
+        upcomingColor: Color(red: 1.0, green: 0.85, blue: 0.3),
+        inProgressColor: Color(red: 1.0, green: 0.45, blue: 0.45),
+        pillFill: .black.opacity(0.45),
+        titleDesign: .rounded
+    )
+
     /// Light and calm: dark text on warm off-white.
     static let paper = ReminderTheme(
         background: AnyView(Color(red: 0.97, green: 0.96, blue: 0.93)),
@@ -116,14 +180,27 @@ struct ReminderTheme {
 struct AnimatedBackground<Content: View>: View {
     @AppStorage(ReminderPreferences.animateBackgroundKey) private var animate: Bool?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ViewBuilder let content: (_ time: Double, _ size: CGSize) -> Content
+    private let followsClock: Bool
+    private let content: (_ time: Double, _ size: CGSize, _ now: Date) -> Content
+
+    init(@ViewBuilder content: @escaping (_ time: Double, _ size: CGSize) -> Content) {
+        followsClock = false
+        self.content = { time, size, _ in content(time, size) }
+    }
+
+    /// For a scene that also follows the meeting's clock (sand running out, a cup filling): it is
+    /// given the real time too, and redraws every second even when the background stands still.
+    init(withClock content: @escaping (_ time: Double, _ size: CGSize, _ now: Date) -> Content) {
+        followsClock = true
+        self.content = content
+    }
 
     var body: some View {
         let moving = animate ?? !reduceMotion
         GeometryReader { proxy in
             // 30 frames a second is plenty for motion this slow, and half the work of 60.
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moving)) { context in
-                content(moving ? context.date.timeIntervalSinceReferenceDate : 0, proxy.size)
+            TimelineView(.animation(minimumInterval: moving ? 1.0 / 30 : 1, paused: !moving && !followsClock)) { context in
+                content(moving ? context.date.timeIntervalSinceReferenceDate : 0, proxy.size, context.date)
             }
         }
         .drawingGroup()  // Drawn in one GPU pass.
