@@ -81,7 +81,7 @@ check_dependencies() {
     check_dependency /usr/libexec/PlistBuddy
     check_dependency ditto
     if [ "$CREATE_DMG" = "1" ]; then
-        check_dependency hdiutil
+        check_dependency diskutil
     fi
 }
 
@@ -317,7 +317,13 @@ package_dmg() {
     ln -sfn /Applications "$staging_dir/Applications"
 
     rm -f "$dmg_path"
-    hdiutil create -volname "$SCHEME" -srcfolder "$staging_dir" -ov -format UDZO -imagekey zlib-level=9 "$dmg_path" >/dev/null
+    # `diskutil image` replaces `hdiutil create`, which newer macOS warns is deprecated. It isn't
+    # on older macOS (GitHub's macos-15 runners for pull requests), so fall back to hdiutil there.
+    if diskutil image create from -h >/dev/null 2>&1; then
+        diskutil image create from --format UDZO --volumeName "$SCHEME" "$staging_dir" "$dmg_path" >/dev/null
+    else
+        hdiutil create -volname "$SCHEME" -srcfolder "$staging_dir" -ov -format UDZO -imagekey zlib-level=9 "$dmg_path" >/dev/null
+    fi
     rm -rf "$staging_dir"
 
     if [ -z "$SKIP_CODESIGN" ]; then
