@@ -92,6 +92,8 @@ struct ReminderPreferences {
     static let daysToDisplayKey = "daysToDisplay"
     /// How many hours before it starts a meeting shows up in the menu bar.
     static let menuBarLookaheadHoursKey = "menuBarLookaheadHours"
+    /// When on, the menu bar never shows a meeting from tomorrow or later.
+    static let menuBarTodayOnlyKey = "menuBarTodayOnly"
     static let snoozeMinutesKey = "snoozeMinutes"
     /// Unset until the user flips the switch: until then, backgrounds move unless Reduce Motion is on.
     static let animateBackgroundKey = "animateBackground"
@@ -120,6 +122,7 @@ struct ReminderPreferences {
             selectedCalendarIDsKey: [],
             daysToDisplayKey: defaultDaysToDisplay,
             menuBarLookaheadHoursKey: defaultMenuBarLookaheadHours,
+            menuBarTodayOnlyKey: true,
             snoozeMinutesKey: defaultSnoozeMinutes
         ])
         migrateLeadTimesIfNeeded()
@@ -243,6 +246,11 @@ struct ReminderPreferences {
     static var showAllDayEvents: Bool {
         get { UserDefaults.standard.bool(forKey: showAllDayEventsKey) }
         set { UserDefaults.standard.set(newValue, forKey: showAllDayEventsKey) }
+    }
+
+    static var menuBarTodayOnly: Bool {
+        get { UserDefaults.standard.bool(forKey: menuBarTodayOnlyKey) }
+        set { UserDefaults.standard.set(newValue, forKey: menuBarTodayOnlyKey) }
     }
 
     static var showMeetingTitleInMenu: Bool {

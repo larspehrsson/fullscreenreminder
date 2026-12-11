@@ -79,6 +79,13 @@ struct MeetingsView: View {
                         ForEach(sections) { section in
                             Section(header: sectionHeaderView(title: section.title)) {
                                 VStack(alignment: .leading, spacing: 8) {
+                                    if section.meetings.isEmpty {
+                                        Text("Nothing more today")
+                                            .font(.system(size: 13))
+                                            .foregroundColor(.secondary)
+                                            .padding(.vertical, 6)
+                                            .padding(.horizontal, 4)
+                                    }
                                     ForEach(section.meetings) { meeting in
                                         meetingCard(for: meeting)
                                     }

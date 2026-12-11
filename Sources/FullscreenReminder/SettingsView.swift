@@ -13,6 +13,7 @@ struct SettingsView: View {
     @AppStorage(ReminderPreferences.snoozeMinutesKey) private var snoozeMinutes =
         ReminderPreferences.defaultSnoozeMinutes
     @AppStorage(ReminderPreferences.showAllDayEventsKey) private var showAllDayEvents = true
+    @AppStorage(ReminderPreferences.menuBarTodayOnlyKey) private var menuBarTodayOnly = true
     @AppStorage(ReminderPreferences.showMeetingTitleInMenuKey) private var showMeetingTitleInMenu =
         true
     @AppStorage(ReminderPreferences.reminderStyleKey) private var reminderStyle = ReminderStyle.random
@@ -126,6 +127,14 @@ struct SettingsView: View {
             .help("How long before it starts a meeting appears in the menu bar")
             .onChange(of: menuBarLookaheadHours) { _, newValue in
                 ReminderPreferences.menuBarLookaheadHours = newValue
+                NotificationCenter.default.post(name: .refreshMeetings, object: nil)
+            }
+
+            Toggle(isOn: $menuBarTodayOnly) {
+                Text("Only today's meetings")
+                Text("Show nothing in the menu bar once today is done, rather than tomorrow's first meeting.")
+            }
+            .onChange(of: menuBarTodayOnly) { _, _ in
                 NotificationCenter.default.post(name: .refreshMeetings, object: nil)
             }
 

@@ -69,6 +69,13 @@ final class MeetingsViewModel: ObservableObject {
             groupedRows[day, default: []].append(row)
         }
 
+        // Always list Today, even when nothing is left today, so a later day's meetings
+        // aren't mistaken for today's.
+        let today = calendar.startOfDay(for: now)
+        if groupedRows[today] == nil {
+            groupedRows[today] = []
+        }
+
         let sections = groupedRows
             .sorted(by: { $0.key < $1.key })
             .map { day, rows -> MeetingSection in

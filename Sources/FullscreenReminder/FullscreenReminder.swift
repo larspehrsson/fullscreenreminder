@@ -275,7 +275,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         button.title = ""
 
         let now = Date()
-        let horizon = now.addingTimeInterval(TimeInterval(ReminderPreferences.menuBarLookaheadHours * 60 * 60))
+        var horizon = now.addingTimeInterval(TimeInterval(ReminderPreferences.menuBarLookaheadHours * 60 * 60))
+        if ReminderPreferences.menuBarTodayOnly, let endOfToday = Self.endOfToday(now: now) {
+            horizon = min(horizon, endOfToday)
+        }
         let displayableEvents = upcomingEvents.filter { shouldDisplayInStatusBar($0) }
         let timedEvents = displayableEvents.filter { !$0.isAllDay }
 
@@ -825,7 +828,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if let activeAllDay = allDayEvents.first(where: { $0.startDate <= now && now < $0.endDate }) {
             return activeAllDay
         }
+        if ReminderPreferences.menuBarTodayOnly {
+            // An all-day event that isn't on now is tomorrow or later.
+            return nil
+        }
         return allDayEvents.first(where: { $0.startDate > now })
+    }
+
+    /// Midnight tonight: the start of tomorrow.
+    private static func endOfToday(now: Date) -> Date? {
+        let calendar = Calendar.current
+        return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
     }
 
     private func shouldDisplayInStatusBar(_ event: EKEvent) -> Bool {
