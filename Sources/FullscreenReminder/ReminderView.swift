@@ -95,7 +95,7 @@ struct ReminderView: View {
                 .background(GeometryReader { proxy in
                     Color.clear
                         .onAppear { screenSize = proxy.size }
-                        .onChange(of: proxy.size) { screenSize = $0 }
+                        .onChange(of: proxy.size) { _, newSize in screenSize = newSize }
                 })
 
             if displayedStyle == .fishTank {
@@ -128,7 +128,7 @@ struct ReminderView: View {
                             .background(GeometryReader { proxy in
                                 Color.clear
                                     .onAppear { noteDismissFrame(proxy.frame(in: .named(Self.space))) }
-                                    .onChange(of: proxy.frame(in: .named(Self.space))) { noteDismissFrame($0) }
+                                    .onChange(of: proxy.frame(in: .named(Self.space))) { _, frame in noteDismissFrame(frame) }
                             })
                             .offset(dodgeOffset)
                             .zIndex(1)

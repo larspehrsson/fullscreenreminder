@@ -632,7 +632,7 @@ struct TowingFish<Content: View>: View {
                         .background(GeometryReader { inner in
                             Color.clear
                                 .onAppear { contentSize = inner.size }
-                                .onChange(of: inner.size) { contentSize = $0 }
+                                .onChange(of: inner.size) { _, newSize in contentSize = newSize }
                         })
                         .onHover { hold($0) }
                         .position(pose.anchor)
