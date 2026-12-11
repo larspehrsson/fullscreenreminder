@@ -31,7 +31,10 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Builds from main, v* tags and manual runs use the self-hosted runner on Lars's Mac (no
+    # waiting for GitHub's macOS pool). Pull requests stay on GitHub's runners: the repository is
+    # public, and a pull request from a fork must never run its code on that Mac.
+    runs-on: ${{ github.event_name == 'pull_request' && 'macos-15' || fromJSON('["self-hosted", "macOS", "ARM64"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 

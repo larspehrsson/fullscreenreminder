@@ -53,6 +53,8 @@ open "/Applications/FullscreenReminder.app"
 
 - **Pull requests / manual runs:** build only; the files are attached to the run as an artifact.
 
+**Where it runs:** pushes to `main`, tags and manual runs build on a self-hosted runner on Lars's Mac (`mac-local-fullscreenreminder`, in `~/actions-runner-fullscreenreminder`, running as a login service), so they don't wait for GitHub's macOS pool. Pull requests build on GitHub's `macos-15`: the repository is public, and code from a fork's pull request must never run on that Mac. While the Mac is off or asleep, builds wait in the queue. To go back to GitHub's runners, set `runs-on: macos-15` in the workflow.
+
 ### In-app updates (Sparkle)
 
 The app updates itself with [Sparkle](https://sparkle-project.org). Each build from `main` signs its ZIP with the Sparkle EdDSA key and publishes `appcast.xml` on the `latest` release; the app reads it from `SUFeedURL` in `Resources/Info.plist`, checks daily, and offers the update (or installs it, if "Automatically install updates" is on in Settings). Sparkle compares `CFBundleVersion`, which CI sets to the run number, so every new build from `main` is newer. Tagged `v*` releases are not in the feed.
