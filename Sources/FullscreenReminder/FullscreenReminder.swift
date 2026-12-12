@@ -320,12 +320,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         return minutes + (seconds > 30 ? 1 : 0)
     }
 
-    func showReminder(with event: EKEvent) {
+    /// `style` shows that theme instead of the one in the settings (a theme's preview button).
+    func showReminder(with event: EKEvent, style: ReminderStyle? = nil) {
         playNotificationSound()
         reminderWindowController?.close()
         meetingsPopoverController.close()
 
-        let controller = ReminderWindowController(event: event)
+        let controller = ReminderWindowController(event: event, style: style)
         controller.onClose = { [weak self] in
             self?.reminderDidClose()
         }
@@ -442,8 +443,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         dummyEvent.endDate = Date().addingTimeInterval(3900) // Ends in 1h 5m
         dummyEvent.location = "Conf Room A"
         dummyEvent.calendar = eventStore.defaultCalendarForNewEvents
-        
-        showReminder(with: dummyEvent)
+
+        // userInfo["style"]: a theme's raw value, to preview that theme rather than the chosen one.
+        let style = (notification.userInfo?["style"] as? String).flatMap(ReminderStyle.init(rawValue:))
+        showReminder(with: dummyEvent, style: style)
     }
 
     @objc private func snoozeReminderNotification(_ notification: Notification) {

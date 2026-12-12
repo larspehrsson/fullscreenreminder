@@ -43,14 +43,19 @@ struct ReminderView: View {
     @State private var dismissHome: CGPoint?
     @State private var screenSize: CGSize = .zero
 
-    init(event: EKEvent) {
+    /// A style to show instead of the one in the settings: a preview of one particular theme.
+    private let styleOverride: ReminderStyle?
+
+    init(event: EKEvent, style styleOverride: ReminderStyle? = nil) {
         self.event = event
+        self.styleOverride = styleOverride
         let style = ReminderPreferences.reminderStyle
-        _randomStyle = State(initialValue: style.isRandom ? ReminderStyle.randomPick() : nil)
+        _randomStyle = State(initialValue: styleOverride == nil && style.isRandom ? ReminderStyle.randomPick() : nil)
     }
 
     /// The style to draw, with Random resolved to this window's pick.
     private var displayedStyle: ReminderStyle {
+        if let styleOverride { return styleOverride }
         guard style.isRandom else { return style }
         return randomStyle ?? .glassmorphism
     }

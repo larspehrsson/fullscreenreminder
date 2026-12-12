@@ -5,8 +5,8 @@ import EventKit
 class ReminderWindowController: NSWindowController, NSWindowDelegate {
     var onClose: (() -> Void)?
 
-    convenience init(event: EKEvent) {
-        let contentView = KeyCatchingHostingView(rootView: ReminderView(event: event))
+    convenience init(event: EKEvent, style: ReminderStyle? = nil) {
+        let contentView = KeyCatchingHostingView(rootView: ReminderView(event: event, style: style))
         contentView.onEscape = {
             NotificationCenter.default.post(name: .closeReminderWindow, object: nil)
         }

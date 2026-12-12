@@ -202,6 +202,22 @@ struct SettingsView: View {
                 )
                 .contentShape(Rectangle())
                 .onTapGesture { ticked.wrappedValue.toggle() }
+                .overlay(alignment: .bottomTrailing) {
+                    Button {
+                        NotificationCenter.default.post(
+                            name: .previewReminder, object: nil, userInfo: ["style": style.rawValue]
+                        )
+                    } label: {
+                        Image(systemName: "eye.fill")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 20, height: 20)
+                            .background(Circle().fill(Color.black.opacity(0.55)))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(4)
+                    .help("Preview \(style.rawValue)")
+                }
             Toggle(style.rawValue, isOn: ticked)
                 .toggleStyle(.checkbox)
                 .lineLimit(1)
