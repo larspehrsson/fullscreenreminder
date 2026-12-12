@@ -7,6 +7,12 @@ struct ReminderMeeting {
     let start: Date
     let end: Date?
 
+    init(title: String, start: Date, end: Date?) {
+        self.title = title
+        self.start = start
+        self.end = end
+    }
+
     init(event: EKEvent) {
         let title = event.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.title = title.isEmpty ? "Meeting" : title

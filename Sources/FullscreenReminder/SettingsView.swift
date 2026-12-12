@@ -168,18 +168,10 @@ struct SettingsView: View {
                 Button("All") { setRandomStyles(Set(ReminderStyle.pickable)) }
                 Button("None") { setRandomStyles([]) }
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3),
-                      alignment: .leading, spacing: 6) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3),
+                      alignment: .leading, spacing: 12) {
                 ForEach(ReminderStyle.pickable) { style in
-                    Toggle(style.rawValue, isOn: Binding(
-                        get: { randomStyles.contains(style) },
-                        set: { ticked in
-                            var styles = randomStyles
-                            if ticked { styles.insert(style) } else { styles.remove(style) }
-                            setRandomStyles(styles)
-                        }
-                    ))
-                    .toggleStyle(.checkbox)
+                    randomStyleCard(style)
                 }
             }
             Text(randomStyles.isEmpty || randomStyles.count == ReminderStyle.pickable.count
@@ -187,6 +179,30 @@ struct SettingsView: View {
                  : "A different ticked theme for every reminder.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+        }
+    }
+
+    /// A theme's preview with its tick box and name under it; clicking the preview ticks it too.
+    private func randomStyleCard(_ style: ReminderStyle) -> some View {
+        let ticked = Binding(
+            get: { randomStyles.contains(style) },
+            set: { isTicked in
+                var styles = randomStyles
+                if isTicked { styles.insert(style) } else { styles.remove(style) }
+                setRandomStyles(styles)
+            }
+        )
+        return VStack(alignment: .leading, spacing: 4) {
+            ThemePreview(style: style)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Color.accentColor, lineWidth: ticked.wrappedValue ? 2 : 0)
+                )
+                .contentShape(Rectangle())
+                .onTapGesture { ticked.wrappedValue.toggle() }
+            Toggle(style.rawValue, isOn: ticked)
+                .toggleStyle(.checkbox)
+                .lineLimit(1)
         }
     }
 

@@ -178,6 +178,7 @@ struct ReminderTheme {
 struct AnimatedBackground<Content: View>: View {
     @AppStorage(ReminderPreferences.animateBackgroundKey) private var animate: Bool?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reminderBackgroundStill) private var still
     private let followsClock: Bool
     private let content: (_ time: Double, _ size: CGSize, _ now: Date) -> Content
 
@@ -194,10 +195,10 @@ struct AnimatedBackground<Content: View>: View {
     }
 
     var body: some View {
-        let moving = animate ?? !reduceMotion
+        let moving = !still && (animate ?? !reduceMotion)
         GeometryReader { proxy in
             // 30 frames a second is plenty for motion this slow, and half the work of 60.
-            TimelineView(.animation(minimumInterval: moving ? 1.0 / 30 : 1, paused: !moving && !followsClock)) { context in
+            TimelineView(.animation(minimumInterval: moving ? 1.0 / 30 : 1, paused: still || (!moving && !followsClock))) { context in
                 content(moving ? context.date.timeIntervalSinceReferenceDate : 0, proxy.size, context.date)
             }
         }

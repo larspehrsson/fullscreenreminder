@@ -11,6 +11,7 @@ macOS menu bar app (Swift/SwiftUI) that shows full-screen reminders for upcoming
 | `ReminderView.swift`         | Full-screen reminder window UI                                                  |
 | `ReminderTheme.swift`        | Backdrop and colours for each `ReminderStyle` except Classic                    |
 | `ReminderScenes.swift`       | Backgrounds that follow the meeting (Coffee, Hourglass, Starfield, Fish Tank) and Tricky's; `ReminderMeeting`; `TowingFish`, which carries Fish Tank's text and buttons |
+| `ThemePreview.swift`         | Still, scaled-down preview of a theme for the settings (`reminderBackgroundStill` environment value) |
 | `MeetingsView.swift`         | Popover list of upcoming meetings                                               |
 | `MeetingsViewModel.swift`    | View model; builds `MeetingRow` / `MeetingSection` from `EKEvent`               |
 | `ReminderPreferences.swift`  | UserDefaults-backed settings                                                    |
