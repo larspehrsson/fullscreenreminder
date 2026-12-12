@@ -55,6 +55,12 @@ open "/Applications/FullscreenReminder.app"
 
 **Where it runs:** pushes to `main`, tags and manual runs build on a self-hosted runner on Lars's Mac (`mac-local-fullscreenreminder`, in `~/actions-runner-fullscreenreminder`, running as a login service), so they don't wait for GitHub's macOS pool. Pull requests build on GitHub's `macos-15`: the repository is public, and code from a fork's pull request must never run on that Mac. While the Mac is off or asleep, builds wait in the queue. To go back to GitHub's runners, set `runs-on: macos-15` in the workflow.
 
+**Download totals:** every build replaces the files on `latest`, which starts GitHub's download counts at 0 again, so the publish step first adds the old files' counts to running totals in `downloads.json` on the release, and the release notes show them. "Downloads" are the ZIP and DMG; "update checks" are Sparkle fetching `appcast.xml`, about once a day for each copy in use, so a day's worth is a rough count of active installs. The totals start on 12 December 2026. To read them:
+
+```shell
+gh release download latest -p downloads.json -O - | jq
+```
+
 ### In-app updates (Sparkle)
 
 The app updates itself with [Sparkle](https://sparkle-project.org). Each build from `main` signs its ZIP with the Sparkle EdDSA key and publishes `appcast.xml` on the `latest` release; the app reads it from `SUFeedURL` in `Resources/Info.plist`, checks daily, and offers the update (or installs it, if "Automatically install updates" is on in Settings). Sparkle compares `CFBundleVersion`, which CI sets to the run number, so every new build from `main` is newer. Tagged `v*` releases are not in the feed.

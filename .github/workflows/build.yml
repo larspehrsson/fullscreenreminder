@@ -164,9 +164,31 @@ jobs:
           notes="Version $VERSION, built from ${GITHUB_SHA:0:7}. Unzip and move FullscreenReminder.app to /Applications, or open the DMG."
           gh release view latest >/dev/null 2>&1 \
             || gh release create latest --latest --target "$GITHUB_SHA" --title "Latest build" --notes "$notes"
+
+          # Running download totals. GitHub counts downloads per file, but every build replaces the
+          # files, which starts their counts at 0 again. So before the old files go, their counts
+          # are added to the totals kept in downloads.json on this release: ZIP and DMG downloads,
+          # and update checks (Sparkle fetching appcast.xml, about once a day per copy in use).
+          totals="$RUNNER_TEMP/downloads.json"
+          if ! gh release download latest -p downloads.json -O "$totals" --clobber 2>/dev/null; then
+            printf '{"downloads": 0, "updateChecks": 0, "since": "%s"}\n' "$(date -u +%Y-%m-%d)" > "$totals"
+          fi
+          read -r new_downloads new_checks < <(gh api "repos/$GITHUB_REPOSITORY/releases/tags/latest" --jq '
+            [([.assets[] | select(.name | endswith(".zip") or endswith(".dmg")) | .download_count] | add // 0),
+             ([.assets[] | select(.name == "appcast.xml") | .download_count] | add // 0)] | @tsv')
+          jq --argjson d "$new_downloads" --argjson c "$new_checks" '.downloads += $d | .updateChecks += $c' \
+            "$totals" > "$totals.new" && mv "$totals.new" "$totals"
+          echo "Adding $new_downloads downloads and $new_checks update checks:"
+          cat "$totals"
+
           for a in $(gh release view latest --json assets --jq '.assets[].name'); do
+            [ "$a" = downloads.json ] && continue
             gh release delete-asset latest "$a" --yes
           done
+          gh release upload latest "$totals" --clobber
+          notes="$notes
+
+          Since $(jq -r .since "$totals"): $(jq -r .downloads "$totals") downloads (ZIP and DMG), $(jq -r .updateChecks "$totals") update checks (about one a day for each copy in use)."
           gh release upload latest dist/*.zip dist/*.dmg --clobber
           # The feed last, once the zip it points to is there.
           [ -f dist/appcast.xml ] && gh release upload latest dist/appcast.xml --clobber
