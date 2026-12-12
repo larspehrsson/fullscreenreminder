@@ -495,6 +495,7 @@ private struct ToasterFlight: View {
     let time: Double
 
     private struct Flyer {
+        let id: Int
         let isToast: Bool
         let x: Double          // Start position across, 0...1
         let y: Double          // Start position down, 0...1
@@ -502,6 +503,9 @@ private struct ToasterFlight: View {
         let speed: Double      // Points a second
         let flapPeriod: Double
         let flapPhase: Double
+        /// A toaster's pop rhythm: in each stretch this long it may pop its toast once.
+        let popPeriod: Double
+        let popPhase: Double
     }
 
     /// Fixed flyers, the same every time, far ones first so near ones are drawn over them.
@@ -516,13 +520,16 @@ private struct ToasterFlight: View {
         return (0..<16).map { index in
             let depth = random()  // 0 far, 1 near
             return Flyer(
+                id: index,
                 isToast: index % 4 == 3,
                 x: random(),
                 y: random(),
                 size: 55 + depth * 65,
                 speed: 35 + depth * 45,
                 flapPeriod: 0.7 + random() * 0.5,
-                flapPhase: random() * 2 * .pi
+                flapPhase: random() * 2 * .pi,
+                popPeriod: 5 + random() * 6,
+                popPhase: random()
             )
         }
         .sorted { $0.size < $1.size }
@@ -562,11 +569,51 @@ private struct ToasterFlight: View {
                 } else {
                     let flap = sin(time * 2 * .pi / flyer.flapPeriod + flyer.flapPhase)
                     local.rotate(by: .radians(-0.12 + 0.04 * flap))
-                    drawToaster(in: &local, width: flyer.size, flap: flap)
+                    drawToaster(in: &local, width: flyer.size, flap: flap, pop: pop(of: flyer))
                 }
             }
         }
         .allowsHitTesting(false)
+    }
+
+    /// How far a toaster's toast is up: 0 down in the slot (lever pressed), 1 popped up, a
+    /// little over 1 while it jumps. Each stretch of `popPeriod` seconds picks, from the stretch's
+    /// number alone, whether it pops, when and for how long, so the pops come at random-looking
+    /// times without anything being kept between frames.
+    private func pop(of flyer: Flyer) -> Double {
+        let local = time + flyer.popPhase * flyer.popPeriod
+        let stretch = (local / flyer.popPeriod).rounded(.down)
+        let into = local - stretch * flyer.popPeriod
+        var rng = SeededRandom(seed: mixedSeed(UInt64(flyer.id), UInt64(bitPattern: Int64(stretch))))
+        guard rng.next() < 0.7 else { return 0 }  // Some stretches it just keeps toasting.
+        let start = rng.next() * flyer.popPeriod * 0.35
+        let hold = 1.5 + rng.next() * flyer.popPeriod * 0.35
+        let dt = into - start
+        switch dt {
+        case ..<0:
+            return 0
+        case ..<0.12:  // Shooting up...
+            return dt / 0.12
+        case ..<0.5:  // ...over the top and back down onto the springs.
+            return 1 + 0.9 * sin(.pi * (dt - 0.12) / 0.38)
+        case ..<hold:
+            return 1
+        case ..<(hold + 0.6):  // Lowered back in for another round.
+            let p = (dt - hold) / 0.6
+            return 1 - p * p * (3 - 2 * p)
+        default:
+            return 0
+        }
+    }
+
+    /// Two numbers scrambled into a well-spread, never-zero seed (splitmix64), so neighbouring
+    /// stretches and toasters don't get similar random numbers.
+    private func mixedSeed(_ a: UInt64, _ b: UInt64) -> UInt64 {
+        var z = a &* 0x9E37_79B9_7F4A_7C15 &+ b &+ 0x632B_E59B_D9B4_E019
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        z ^= z >> 31
+        return z == 0 ? 1 : z
     }
 
     private func positiveRemainder(_ value: Double, _ divisor: Double) -> Double {
@@ -576,7 +623,7 @@ private struct ToasterFlight: View {
 
     /// A rounded chrome toaster seen from the side, facing left, with a slice peeking out of the
     /// slot, a lever at the back and a wing on each side. Centred on the origin.
-    private func drawToaster(in context: inout GraphicsContext, width s: Double, flap: Double) {
+    private func drawToaster(in context: inout GraphicsContext, width s: Double, flap: Double, pop: Double) {
         let h = s * 0.62
         let wingRoot = CGPoint(x: s * 0.08, y: -h / 2 + s * 0.04)
 
@@ -584,8 +631,8 @@ private struct ToasterFlight: View {
         drawWing(in: &context, root: CGPoint(x: wingRoot.x + s * 0.1, y: wingRoot.y - s * 0.02),
                  length: s * 0.6, flap: flap, shade: 0.6)
 
-        // Toast in the slot.
-        let toast = CGRect(x: -s * 0.3, y: -h / 2 - s * 0.13, width: s * 0.42, height: s * 0.2)
+        // Toast in the slot: its top just showing while it toasts, sticking out when popped.
+        let toast = CGRect(x: -s * 0.3, y: -h / 2 - s * 0.07 - pop * s * 0.26, width: s * 0.42, height: s * 0.3)
         context.fill(Path(roundedRect: toast, cornerRadius: s * 0.06),
                      with: .color(Color(red: 0.86, green: 0.6, blue: 0.3)))
 
@@ -609,8 +656,9 @@ private struct ToasterFlight: View {
                           cornerRadius: s * 0.03),
                      with: .color(Color(white: 0.25)))
 
-        // Lever at the back and a dial on the side.
-        context.fill(Path(roundedRect: CGRect(x: s * 0.47, y: -s * 0.06, width: s * 0.09, height: s * 0.07),
+        // Lever at the back (pressed down while toasting, up once popped) and a dial on the side.
+        let lever = min(max(pop, 0), 1)
+        context.fill(Path(roundedRect: CGRect(x: s * 0.47, y: s * 0.1 - lever * s * 0.22, width: s * 0.09, height: s * 0.07),
                           cornerRadius: s * 0.02),
                      with: .color(Color(white: 0.15)))
         let dial = CGRect(x: s * 0.24, y: h / 2 - s * 0.24, width: s * 0.1, height: s * 0.1)
