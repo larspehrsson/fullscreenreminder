@@ -5,7 +5,7 @@ final class SettingsWindowController: NSWindowController {
     init() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 640, height: 460),
-            styleMask: [.titled, .closable],
+            styleMask: [.titled, .closable, .resizable],
             backing: .buffered,
             defer: false
         )
@@ -19,24 +19,29 @@ final class SettingsWindowController: NSWindowController {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private var sizeObservation: NSKeyValueObservation?
     private var resignObserver: NSObjectProtocol?
+    /// The window's size and place are kept under this name between openings and launches.
+    private static let frameName = "SettingsWindow"
 
     func present(with viewModel: CalendarSelectionViewModel) {
         guard let window else { return }
         viewModel.reload()
 
-        // The window follows the SwiftUI content's preferred size, so it grows when the calendar
-        // list (loaded asynchronously) arrives. Letting the hosting controller set the size through
-        // .intrinsicContentSize constraints collapsed the window to 0x0 on a second opening.
+        // The user can resize the window; the content only sets its smallest size. Letting the
+        // hosting controller set the size through .intrinsicContentSize constraints collapsed the
+        // window to 0x0 on a second opening.
+        let previousFrame = window.isVisible || window.frameAutosaveName == Self.frameName ? window.frame : nil
         let hostingController = NSHostingController(rootView: SettingsView(calendarSelectionViewModel: viewModel))
-        hostingController.sizingOptions = [.preferredContentSize]
+        hostingController.sizingOptions = [.minSize]
         window.contentViewController = hostingController
-        fit(to: hostingController.view.fittingSize, keepingTop: false)
-        window.center()
-        sizeObservation = hostingController.observe(\.preferredContentSize, options: [.new]) { [weak self] controller, _ in
-            DispatchQueue.main.async { self?.fit(to: controller.preferredContentSize, keepingTop: true) }
+        if let previousFrame {
+            // Setting the content resizes the window to the content's ideal size: put it back.
+            window.setFrame(previousFrame, display: false)
+        } else if !window.setFrameUsingName(Self.frameName) {
+            fit(to: hostingController.view.fittingSize)
+            window.center()
         }
+        window.setFrameAutosaveName(Self.frameName)
 
         // Close when the user switches to another app. Otherwise the window lingers behind other
         // windows (or on another Space), and clicking the menu bar icon, which activates the app,
@@ -57,17 +62,11 @@ final class SettingsWindowController: NSWindowController {
         NSApp.activate()
     }
 
-    private func fit(to size: NSSize, keepingTop: Bool) {
+    /// The first time: the content's ideal size, no taller than the screen.
+    private func fit(to size: NSSize) {
         guard let window, size.width > 100, size.height > 100 else { return }
         let visible = (window.screen ?? NSScreen.main)?.visibleFrame
         let contentSize = NSSize(width: size.width, height: min(size.height, (visible?.height ?? 900) - 40))
-        var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: contentSize))
-        guard abs(frame.height - window.frame.height) > 0.5 || abs(frame.width - window.frame.width) > 0.5 else { return }
-        frame.origin.x = window.frame.minX
-        frame.origin.y = keepingTop ? window.frame.maxY - frame.height : window.frame.minY
-        if keepingTop, let visible, frame.minY < visible.minY {
-            frame.origin.y = visible.minY  // Grow downward, but stay on screen.
-        }
-        window.setFrame(frame, display: true)
+        window.setContentSize(contentSize)
     }
 }

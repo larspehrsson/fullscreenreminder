@@ -71,7 +71,8 @@ struct SettingsView: View {
             .formStyle(.grouped)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 640, height: 460)
+        .frame(minWidth: 640, idealWidth: 640, maxWidth: .infinity,
+               minHeight: 460, idealHeight: 460, maxHeight: .infinity)
         .alert(
             "Unable to Update Launch at Login", isPresented: $isShowingLaunchAtLoginError,
             actions: {
@@ -168,7 +169,8 @@ struct SettingsView: View {
                 Button("All") { setRandomStyles(Set(ReminderStyle.pickable)) }
                 Button("None") { setRandomStyles([]) }
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3),
+            // As many columns as fit: three at the smallest window size, more when it's wider.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 12, alignment: .top)],
                       alignment: .leading, spacing: 12) {
                 ForEach(ReminderStyle.pickable) { style in
                     randomStyleCard(style)
