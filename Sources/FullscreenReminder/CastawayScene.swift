@@ -504,10 +504,12 @@ private struct CastawayScene: View {
         finCtx.translateBy(x: x, y: y)
         finCtx.scaleBy(x: dir, y: 1)
 
+        // Swimming towards +x: a rounded leading edge at the front, the tip swept back and the
+        // hollow trailing edge behind it.
         var fin = Path()
-        fin.move(to: CGPoint(x: -s * 0.7, y: s * 0.1))
-        fin.addQuadCurve(to: CGPoint(x: s * 0.35, y: -s * 1.15), control: CGPoint(x: -s * 0.1, y: -s * 0.85))
-        fin.addQuadCurve(to: CGPoint(x: s * 0.55, y: s * 0.1), control: CGPoint(x: s * 0.12, y: -s * 0.35))
+        fin.move(to: CGPoint(x: s * 0.7, y: s * 0.1))
+        fin.addQuadCurve(to: CGPoint(x: -s * 0.35, y: -s * 1.15), control: CGPoint(x: s * 0.1, y: -s * 0.85))
+        fin.addQuadCurve(to: CGPoint(x: -s * 0.55, y: s * 0.1), control: CGPoint(x: -s * 0.12, y: -s * 0.35))
         fin.closeSubpath()
         finCtx.fill(
             fin,
