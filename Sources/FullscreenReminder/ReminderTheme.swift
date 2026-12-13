@@ -139,13 +139,15 @@ struct ReminderTheme {
     }
 
     /// An aquarium. `ReminderView` has fish tow the name, countdown and buttons around in it.
-    static let fishTank = ReminderTheme(
-        background: AnyView(FishTankBackground()),
-        upcomingColor: Color(red: 1.0, green: 0.9, blue: 0.5),
-        inProgressColor: Color(red: 1.0, green: 0.5, blue: 0.45),
-        pillFill: Color(red: 0.0, green: 0.08, blue: 0.18).opacity(0.55),
-        titleDesign: .rounded
-    )
+    static var fishTank: ReminderTheme {
+        ReminderTheme(
+            background: AnyView(FishTankBackground()),
+            upcomingColor: Color(red: 1.0, green: 0.9, blue: 0.5),
+            inProgressColor: Color(red: 1.0, green: 0.5, blue: 0.45),
+            pillFill: Color(red: 0.0, green: 0.08, blue: 0.18).opacity(0.55),
+            titleDesign: .rounded
+        )
+    }
 
     /// A lone castaway on a tiny desert island beneath a swaying coconut palm, cycling through
     /// small island antics and lighting a signal fire as the meeting starts.

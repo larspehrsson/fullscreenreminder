@@ -428,62 +428,158 @@ private struct Starfield: View {
 // MARK: - Fish tank
 
 struct FishTankBackground: View {
+    @Environment(\.reminderBackgroundStill) private var still
+    /// Fresh layout each time a reminder opens; fixed for the tiny still preview in Settings.
+    @State private var seed = UInt64.random(in: 1...UInt64.max)
+
     var body: some View {
+        let layout = TankLayout(seed: still ? 0xF15F_7A4C : seed)
         AnimatedBackground { t, _ in
             ZStack {
                 LinearGradient(
                     colors: [rgb(0.10, 0.46, 0.66), rgb(0.04, 0.26, 0.45), rgb(0.02, 0.14, 0.28)],
                     startPoint: .top, endPoint: .bottom
                 )
-                FishTank(time: t)
+                FishTank(time: t, layout: layout)
             }
+        }
+    }
+}
+
+private struct TankLayout {
+    enum Marking {
+        case plain
+        case striped
+        case dappled
+    }
+
+    struct Fish {
+        let x: Double, y: Double
+        let size: Double
+        let speed: Double      // Points a second
+        let direction: Double  // 1 right, -1 left
+        let color: (Double, Double, Double)
+        let marking: Marking
+        let phase: Double
+    }
+
+    struct Plant {
+        let x: Double
+        let height: Double
+        let phase: Double
+        let swaySpeed: Double
+        let tone: (Double, Double, Double)
+        let leafy: Bool
+    }
+
+    struct Pebble {
+        let x: Double
+        let yOffset: Double
+        let width: Double
+        let height: Double
+        let shade: Double
+    }
+
+    private static let palette: [(Double, Double, Double)] = [
+        (1.0, 0.55, 0.15),
+        (1.0, 0.82, 0.18),
+        (0.28, 0.66, 1.0),
+        (1.0, 0.42, 0.58),
+        (0.45, 0.88, 0.52),
+        (0.72, 0.48, 1.0),
+        (0.20, 0.84, 0.82),
+    ]
+
+    private static let plantTones: [(Double, Double, Double)] = [
+        (0.10, 0.46, 0.26),
+        (0.22, 0.62, 0.30),
+        (0.14, 0.54, 0.38),
+        (0.32, 0.66, 0.24),
+    ]
+
+    let sandPhaseA: Double
+    let sandPhaseB: Double
+    let rayOffset: Double
+    let weeds: [Plant]
+    let pebbles: [Pebble]
+    let fish: [Fish]
+    let bubbleColumns: [(x: Double, speed: Double, phase: Double)]
+
+    init(seed: UInt64) {
+        var random = SeededRandom(seed: seed)
+        sandPhaseA = random.next() * 2 * .pi
+        sandPhaseB = random.next() * 2 * .pi
+        rayOffset = (random.next() - 0.5) * 0.12
+
+        // Group plants into natural clumps with varied heights, leaf styles, and greens.
+        let clumpCount = 5 + Int(random.next() * 3)
+        var builtWeeds: [Plant] = []
+        for _ in 0..<clumpCount {
+            let clumpX = 0.04 + random.next() * 0.92
+            let stems = 2 + Int(random.next() * 3)
+            let leafy = random.next() < 0.45
+            for _ in 0..<stems {
+                let x = min(max(clumpX + (random.next() - 0.5) * 0.07, 0.02), 0.98)
+                let tone = Self.plantTones[Int(random.next() * Double(Self.plantTones.count)) % Self.plantTones.count]
+                builtWeeds.append(Plant(
+                    x: x,
+                    height: 0.11 + random.next() * 0.25,
+                    phase: random.next() * 2 * .pi,
+                    swaySpeed: 0.55 + random.next() * 0.45,
+                    tone: tone,
+                    leafy: leafy
+                ))
+            }
+        }
+        weeds = builtWeeds
+
+        pebbles = (0..<18).map { _ in
+            Pebble(
+                x: 0.02 + random.next() * 0.96,
+                yOffset: 4 + random.next() * 22,
+                width: 8 + random.next() * 18,
+                height: 5 + random.next() * 9,
+                shade: 0.38 + random.next() * 0.32
+            )
+        }
+
+        let fishCount = 11 + Int(random.next() * 4)
+        let colorShift = Int(random.next() * Double(Self.palette.count))
+        fish = (0..<fishCount).map { index in
+            let depth = random.next()
+            let colorIdx = (index + colorShift) % Self.palette.count
+            let roll = random.next()
+            // Orange ones stay unstriped (an orange fish with white stripes is a famous one).
+            let marking: Marking
+            if colorIdx != 0 && roll < 0.35 {
+                marking = .striped
+            } else if roll < 0.68 {
+                marking = .dappled
+            } else {
+                marking = .plain
+            }
+            return Fish(
+                x: random.next(),
+                y: 0.18 + random.next() * 0.66,
+                size: 36 + depth * 58,
+                speed: 18 + depth * 34,
+                direction: random.next() < 0.5 ? -1 : 1,
+                color: Self.palette[colorIdx],
+                marking: marking,
+                phase: random.next() * 2 * .pi
+            )
+        }
+        .sorted { $0.size < $1.size }
+
+        bubbleColumns = (0..<5).map { _ in
+            (0.06 + random.next() * 0.88, 0.045 + random.next() * 0.05, random.next())
         }
     }
 }
 
 private struct FishTank: View {
     let time: Double
-
-    private struct Fish {
-        let x: Double, y: Double
-        let size: Double
-        let speed: Double      // Points a second
-        let direction: Double  // 1 right, -1 left
-        let color: (Double, Double, Double)
-        let striped: Bool
-        let phase: Double
-    }
-
-    private static let palette: [(Double, Double, Double)] = [
-        (1.0, 0.55, 0.15), (1.0, 0.85, 0.2), (0.35, 0.65, 1.0), (1.0, 0.45, 0.6), (0.55, 0.9, 0.5), (0.75, 0.5, 1.0),
-    ]
-
-    private static let fish: [Fish] = {
-        var random = SeededRandom(seed: 0xF15F_7A4C)
-        return (0..<11).map { index in
-            let depth = random.next()
-            return Fish(
-                x: random.next(), y: 0.28 + random.next() * 0.55,
-                size: 35 + depth * 55, speed: 20 + depth * 30,
-                direction: random.next() < 0.5 ? -1 : 1,
-                color: palette[index % palette.count],
-                // Orange ones stay plain: an orange fish with white stripes is a famous one.
-                striped: index % palette.count != 0 && random.next() < 0.4,
-                phase: random.next() * 2 * .pi
-            )
-        }
-        .sorted { $0.size < $1.size }
-    }()
-
-    private static let weeds: [(x: Double, height: Double, phase: Double, dark: Bool)] = {
-        var random = SeededRandom(seed: 0x5EA_00EED)
-        return (0..<10).map { _ in (random.next(), 0.14 + random.next() * 0.22, random.next() * 6, random.next() < 0.5) }
-    }()
-
-    private static let bubbleColumns: [(x: Double, speed: Double)] = {
-        var random = SeededRandom(seed: 0xB0BB_1E5)
-        return (0..<5).map { _ in (0.05 + random.next() * 0.9, 0.05 + random.next() * 0.05) }
-    }()
+    let layout: TankLayout
 
     var body: some View {
         Canvas { context, size in
@@ -491,7 +587,7 @@ private struct FishTank: View {
 
             // Light coming down from the surface.
             for ray in 0..<4 {
-                let x = w * (0.15 + 0.23 * Double(ray)) + 30 * sin(time * 0.2 + Double(ray))
+                let x = w * (0.15 + layout.rayOffset + 0.23 * Double(ray)) + 30 * sin(time * 0.2 + Double(ray))
                 var path = Path()
                 path.move(to: CGPoint(x: x, y: 0))
                 path.addLine(to: CGPoint(x: x + w * 0.06, y: 0))
@@ -504,13 +600,16 @@ private struct FishTank: View {
                 ))
             }
 
-            // Sand along the bottom.
+            // Sand along the bottom, with randomised dune ripples and smooth river pebbles.
             let floor = h * 0.93
+            func sandY(_ x: Double) -> Double {
+                floor + 6 * sin(x / w * 9 + layout.sandPhaseA) + 4 * sin(x / w * 23 + layout.sandPhaseB)
+            }
             var sand = Path()
             sand.move(to: CGPoint(x: 0, y: h))
             for step in 0...60 {
                 let x = w * Double(step) / 60
-                sand.addLine(to: CGPoint(x: x, y: floor + 6 * sin(x / w * 9) + 4 * sin(x / w * 23)))
+                sand.addLine(to: CGPoint(x: x, y: sandY(x)))
             }
             sand.addLine(to: CGPoint(x: w, y: h))
             sand.closeSubpath()
@@ -519,23 +618,27 @@ private struct FishTank: View {
                 startPoint: CGPoint(x: 0, y: floor), endPoint: CGPoint(x: 0, y: h)
             ))
 
-            // Swaying weed.
-            for weed in Self.weeds {
-                var path = Path()
-                let base = CGPoint(x: weed.x * w, y: floor + 8)
-                path.move(to: base)
-                for k in 1...14 {
-                    let f = Double(k) / 14
-                    path.addLine(to: CGPoint(
-                        x: base.x + 22 * pow(f, 1.5) * sin(time * 0.7 + weed.phase + f * 2.5),
-                        y: base.y - weed.height * h * f
-                    ))
-                }
-                context.stroke(path, with: .color(weed.dark ? rgb(0.1, 0.45, 0.25) : rgb(0.25, 0.62, 0.3)),
-                               style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
+            for pebble in layout.pebbles {
+                let px = pebble.x * w
+                let py = sandY(px) + pebble.yOffset
+                let rect = CGRect(x: px - pebble.width / 2, y: py - pebble.height / 2, width: pebble.width, height: pebble.height)
+                context.fill(
+                    Path(ellipseIn: rect),
+                    with: .linearGradient(
+                        Gradient(colors: [rgb(pebble.shade + 0.14, pebble.shade + 0.11, pebble.shade + 0.06),
+                                          rgb(pebble.shade - 0.08, pebble.shade - 0.09, pebble.shade - 0.10)]),
+                        startPoint: CGPoint(x: px, y: rect.minY),
+                        endPoint: CGPoint(x: px, y: rect.maxY)
+                    )
+                )
             }
 
-            for fish in Self.fish {
+            // Swaying aquatic plants: tapered ribbon blades and leafy stems.
+            for weed in layout.weeds {
+                drawPlant(in: &context, weed: weed, w: w, h: h, floor: sandY(weed.x * w) + 8)
+            }
+
+            for fish in layout.fish {
                 let margin = fish.size * 1.2
                 let span = w + 2 * margin
                 let x = wrapped(fish.x * span + fish.direction * fish.speed * time, span) - margin
@@ -543,14 +646,14 @@ private struct FishTank: View {
                 var local = context
                 local.translateBy(x: x, y: y)
                 local.scaleBy(x: fish.direction, y: 1)
-                Self.drawFish(in: &local, size: fish.size, color: fish.color, striped: fish.striped,
-                         wag: sin(time * (2 + fish.speed / 15) + fish.phase))
+                Self.drawFish(in: &local, size: fish.size, color: fish.color, marking: fish.marking,
+                              wag: sin(time * (2 + fish.speed / 15) + fish.phase))
             }
 
-            // Bubbles rising in a few columns.
-            for column in Self.bubbleColumns {
+            // Bubbles rising in columns.
+            for column in layout.bubbleColumns {
                 for i in 0..<8 {
-                    let f = wrapped(Double(i) / 8 + time * column.speed, 1)
+                    let f = wrapped(column.phase + Double(i) / 8 + time * column.speed, 1)
                     let r = 2.5 + 4 * f
                     let x = column.x * w + 5 * sin(time * 2 + Double(i))
                     let y = floor - f * floor
@@ -561,43 +664,279 @@ private struct FishTank: View {
         }
     }
 
-    /// A round cartoon fish facing right, centred on the origin, its tail wagging.
+    private func drawPlant(in context: inout GraphicsContext, weed: TankLayout.Plant, w: Double, h: Double, floor: Double) {
+        let base = CGPoint(x: weed.x * w, y: floor)
+        let steps = 14
+        var pts: [CGPoint] = [base]
+        for k in 1...steps {
+            let f = Double(k) / Double(steps)
+            pts.append(CGPoint(
+                x: base.x + 22 * pow(f, 1.5) * sin(time * weed.swaySpeed + weed.phase + f * 2.5),
+                y: base.y - weed.height * h * f
+            ))
+        }
+
+        let baseColor = rgb(weed.tone.0 * 0.72, weed.tone.1 * 0.72, weed.tone.2 * 0.72)
+        let tipColor = rgb(min(weed.tone.0 * 1.28, 1), min(weed.tone.1 * 1.25, 1), min(weed.tone.2 * 1.18, 1))
+
+        if weed.leafy {
+            var stem = Path()
+            stem.move(to: base)
+            for p in pts.dropFirst() { stem.addLine(to: p) }
+            context.stroke(stem, with: .color(baseColor), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
+
+            var leaves = Path()
+            for k in 2..<steps {
+                let f = Double(k) / Double(steps)
+                let p = pts[k]
+                let leafLen = 13.0 - 5.5 * f
+                let leafW = leafLen * 0.36
+                for side in [-1.0, 1.0] {
+                    let end = CGPoint(x: p.x + side * leafLen, y: p.y - leafLen * 0.48)
+                    let perpX = 0.48 * side * leafW
+                    let perpY = leafW
+                    leaves.move(to: p)
+                    leaves.addQuadCurve(to: end, control: CGPoint(x: (p.x + end.x) / 2 - perpX, y: (p.y + end.y) / 2 - perpY))
+                    leaves.addQuadCurve(to: p, control: CGPoint(x: (p.x + end.x) / 2 + perpX, y: (p.y + end.y) / 2 + perpY * 0.6))
+                }
+            }
+            context.fill(leaves, with: .linearGradient(
+                Gradient(colors: [tipColor, baseColor]),
+                startPoint: pts.last ?? base, endPoint: base
+            ))
+        } else {
+            // Tapered vallisneria ribbon blade with a subtle midrib highlight.
+            var ribbon = Path()
+            let halfBase = 5.5
+            ribbon.move(to: CGPoint(x: base.x - halfBase, y: base.y))
+            for k in 1...steps {
+                let taper = halfBase * (1 - pow(Double(k) / Double(steps), 1.2))
+                ribbon.addLine(to: CGPoint(x: pts[k].x - taper, y: pts[k].y))
+            }
+            for k in (0...steps).reversed() {
+                let taper = halfBase * (1 - pow(Double(k) / Double(steps), 1.2))
+                ribbon.addLine(to: CGPoint(x: pts[k].x + taper, y: pts[k].y))
+            }
+            ribbon.closeSubpath()
+            context.fill(ribbon, with: .linearGradient(
+                Gradient(colors: [tipColor, baseColor]),
+                startPoint: pts.last ?? base, endPoint: base
+            ))
+
+            var midrib = Path()
+            midrib.move(to: base)
+            for p in pts.dropFirst() { midrib.addLine(to: p) }
+            context.stroke(midrib, with: .color(.white.opacity(0.16)), lineWidth: 1.0)
+        }
+    }
+
+    /// A textured tropical fish facing right, centred on the origin, with shimmering scale arcs,
+    /// fin rays, gill plate, sculling pectoral fin, and wagging tail.
     static func drawFish(in context: inout GraphicsContext, size s: Double, color: (Double, Double, Double),
-                          striped: Bool, wag: Double) {
+                         marking: TankLayout.Marking, wag: Double) {
+        let light = rgb(min(color.0 * 1.15 + 0.08, 1), min(color.1 * 1.15 + 0.08, 1), min(color.2 * 1.15 + 0.08, 1))
         let main = rgb(color.0, color.1, color.2)
-        let dark = rgb(color.0 * 0.7, color.1 * 0.7, color.2 * 0.7)
+        let dark = rgb(color.0 * 0.62, color.1 * 0.62, color.2 * 0.65)
+        let deep = rgb(color.0 * 0.42, color.1 * 0.42, color.2 * 0.48)
+        let belly = rgb(min(color.0 * 0.55 + 0.45, 1), min(color.1 * 0.55 + 0.44, 1), min(color.2 * 0.55 + 0.40, 1))
 
+        // 1. Forked caudal (tail) fin with radiating fin-ray lines.
         var tail = context
-        tail.translateBy(x: -s * 0.42, y: 0)
-        tail.rotate(by: .radians(0.35 * wag))
+        tail.translateBy(x: -s * 0.43, y: 0)
+        tail.rotate(by: .radians(0.32 * wag))
         var fin = Path()
-        fin.move(to: CGPoint(x: 0.04 * s, y: 0))
-        fin.addLine(to: CGPoint(x: -0.34 * s, y: -0.3 * s))
-        fin.addQuadCurve(to: CGPoint(x: -0.34 * s, y: 0.3 * s), control: CGPoint(x: -0.24 * s, y: 0))
+        fin.move(to: CGPoint(x: 0.05 * s, y: -0.05 * s))
+        fin.addQuadCurve(to: CGPoint(x: -0.34 * s, y: -0.31 * s), control: CGPoint(x: -0.14 * s, y: -0.24 * s))
+        fin.addQuadCurve(to: CGPoint(x: -0.18 * s, y: 0), control: CGPoint(x: -0.26 * s, y: -0.12 * s))
+        fin.addQuadCurve(to: CGPoint(x: -0.34 * s, y: 0.31 * s), control: CGPoint(x: -0.26 * s, y: 0.12 * s))
+        fin.addQuadCurve(to: CGPoint(x: 0.05 * s, y: 0.05 * s), control: CGPoint(x: -0.14 * s, y: 0.24 * s))
         fin.closeSubpath()
-        tail.fill(fin, with: .color(dark))
-
-        var dorsal = Path()
-        dorsal.move(to: CGPoint(x: -0.2 * s, y: -0.2 * s))
-        dorsal.addQuadCurve(to: CGPoint(x: 0.15 * s, y: -0.26 * s), control: CGPoint(x: -0.15 * s, y: -0.5 * s))
-        dorsal.closeSubpath()
-        context.fill(dorsal, with: .color(dark))
-
-        let body = Path(ellipseIn: CGRect(x: -s / 2, y: -0.3 * s, width: s, height: 0.6 * s))
-        context.fill(body, with: .linearGradient(
-            Gradient(colors: [main, dark]), startPoint: CGPoint(x: 0, y: -0.3 * s), endPoint: CGPoint(x: 0, y: 0.3 * s)
+        tail.fill(fin, with: .linearGradient(
+            Gradient(colors: [main.opacity(0.92), dark.opacity(0.82)]),
+            startPoint: CGPoint(x: 0.04 * s, y: 0), endPoint: CGPoint(x: -0.34 * s, y: 0)
         ))
-        if striped {
-            var stripes = context
-            stripes.clip(to: body)
-            for x in [-0.15 * s, 0.1 * s] {
-                stripes.fill(Path(CGRect(x: x - 0.05 * s, y: -0.4 * s, width: 0.1 * s, height: 0.8 * s)),
-                             with: .color(.white.opacity(0.75)))
+        var tailRays = Path()
+        for r in -3...3 {
+            let spread = Double(r) / 3.0
+            tailRays.move(to: CGPoint(x: 0.02 * s, y: spread * 0.03 * s))
+            tailRays.addLine(to: CGPoint(x: -0.28 * s, y: spread * 0.25 * s))
+        }
+        tail.stroke(tailRays, with: .color(light.opacity(0.38)), lineWidth: max(0.8, s * 0.014))
+
+        // 2. Dorsal & ventral fins with subtle fin rays.
+        var dorsal = Path()
+        dorsal.move(to: CGPoint(x: -0.24 * s, y: -0.20 * s))
+        dorsal.addQuadCurve(to: CGPoint(x: 0.16 * s, y: -0.25 * s), control: CGPoint(x: -0.14 * s, y: -0.50 * s))
+        dorsal.closeSubpath()
+        context.fill(dorsal, with: .linearGradient(
+            Gradient(colors: [main, dark]),
+            startPoint: CGPoint(x: 0, y: -0.44 * s), endPoint: CGPoint(x: 0, y: -0.20 * s)
+        ))
+        var dorsalRays = Path()
+        for i in 0..<5 {
+            let u = Double(i) / 4.0
+            let bx = (-0.18 + 0.28 * u) * s
+            dorsalRays.move(to: CGPoint(x: bx, y: -0.22 * s))
+            dorsalRays.addLine(to: CGPoint(x: bx - 0.05 * s, y: (-0.38 + 0.08 * abs(u - 0.35)) * s))
+        }
+        context.stroke(dorsalRays, with: .color(light.opacity(0.35)), lineWidth: max(0.7, s * 0.013))
+
+        var ventral = Path()
+        ventral.move(to: CGPoint(x: -0.18 * s, y: 0.20 * s))
+        ventral.addQuadCurve(to: CGPoint(x: 0.04 * s, y: 0.25 * s), control: CGPoint(x: -0.14 * s, y: 0.42 * s))
+        ventral.closeSubpath()
+        context.fill(ventral, with: .color(dark.opacity(0.88)))
+
+        // 3. Sculpted fish body with dorsal shading, warm countershaded belly, and scale texture.
+        var body = Path()
+        body.move(to: CGPoint(x: 0.50 * s, y: 0.01 * s))
+        body.addCurve(
+            to: CGPoint(x: -0.46 * s, y: -0.06 * s),
+            control1: CGPoint(x: 0.36 * s, y: -0.37 * s),
+            control2: CGPoint(x: -0.22 * s, y: -0.35 * s)
+        )
+        body.addQuadCurve(to: CGPoint(x: -0.46 * s, y: 0.06 * s), control: CGPoint(x: -0.50 * s, y: 0))
+        body.addCurve(
+            to: CGPoint(x: 0.50 * s, y: 0.01 * s),
+            control1: CGPoint(x: -0.22 * s, y: 0.35 * s),
+            control2: CGPoint(x: 0.36 * s, y: 0.36 * s)
+        )
+        body.closeSubpath()
+
+        context.fill(body, with: .linearGradient(
+            Gradient(stops: [
+                .init(color: deep, location: 0.0),
+                .init(color: main, location: 0.38),
+                .init(color: dark, location: 0.75),
+                .init(color: belly, location: 1.0),
+            ]),
+            startPoint: CGPoint(x: 0, y: -0.32 * s),
+            endPoint: CGPoint(x: 0, y: 0.32 * s)
+        ))
+
+        // Clipped markings, shimmering crescent scales, and dorsal sheen.
+        var skin = context
+        skin.clip(to: body)
+
+        switch marking {
+        case .striped:
+            for x in [-0.18 * s, 0.05 * s] {
+                var band = Path()
+                band.move(to: CGPoint(x: x - 0.045 * s, y: -0.36 * s))
+                band.addQuadCurve(to: CGPoint(x: x - 0.03 * s, y: 0.36 * s), control: CGPoint(x: x - 0.09 * s, y: 0))
+                band.addLine(to: CGPoint(x: x + 0.045 * s, y: 0.36 * s))
+                band.addQuadCurve(to: CGPoint(x: x + 0.03 * s, y: -0.36 * s), control: CGPoint(x: x - 0.01 * s, y: 0))
+                band.closeSubpath()
+                skin.fill(band, with: .color(.white.opacity(0.72)))
+                skin.stroke(band, with: .color(deep.opacity(0.45)), lineWidth: max(0.8, s * 0.015))
+            }
+        case .dappled:
+            let spots: [(Double, Double, Double)] = [
+                (-0.24, -0.13, 0.042), (-0.11, -0.18, 0.048), (0.02, -0.14, 0.044),
+                (-0.17, -0.05, 0.036), (-0.03, -0.07, 0.038), (0.11, -0.17, 0.036),
+            ]
+            for (sx, sy, sr) in spots {
+                let r = sr * s
+                skin.fill(
+                    Path(ellipseIn: CGRect(x: sx * s - r, y: sy * s - r, width: r * 2, height: r * 1.7)),
+                    with: .color(deep.opacity(0.38))
+                )
+            }
+        case .plain:
+            break
+        }
+
+        // Overlapping crescent fish scales across the flank.
+        let scaleR = s * 0.072
+        let rArc = scaleR * 0.56
+        let a0 = 0.60 * Double.pi
+        let a1 = 1.40 * Double.pi
+        var scaleArcs = Path()
+        var scaleShadows = Path()
+        for row in -2...2 {
+            let stagger = (row & 1) == 0 ? 0.0 : scaleR * 0.58
+            let cy = Double(row) * scaleR * 0.82
+            for col in -4...1 {
+                let cx = Double(col) * scaleR * 1.05 + stagger - s * 0.02
+                guard cx < s * 0.14 else { continue }
+                scaleArcs.move(to: CGPoint(x: cx + cos(a0) * rArc, y: cy + sin(a0) * rArc))
+                scaleArcs.addArc(
+                    center: CGPoint(x: cx, y: cy),
+                    radius: rArc,
+                    startAngle: .radians(a0),
+                    endAngle: .radians(a1),
+                    clockwise: false
+                )
+                let sx = cx + s * 0.009
+                scaleShadows.move(to: CGPoint(x: sx + cos(a0) * rArc, y: cy + sin(a0) * rArc))
+                scaleShadows.addArc(
+                    center: CGPoint(x: sx, y: cy),
+                    radius: rArc,
+                    startAngle: .radians(a0),
+                    endAngle: .radians(a1),
+                    clockwise: false
+                )
             }
         }
-        let eye = CGRect(x: 0.2 * s, y: -0.14 * s, width: 0.16 * s, height: 0.16 * s)
-        context.fill(Path(ellipseIn: eye), with: .color(.white))
-        context.fill(Path(ellipseIn: CGRect(x: 0.27 * s, y: -0.1 * s, width: 0.08 * s, height: 0.08 * s)), with: .color(.black))
+        skin.stroke(scaleShadows, with: .color(deep.opacity(0.30)), lineWidth: max(0.8, s * 0.016))
+        skin.stroke(scaleArcs, with: .color(.white.opacity(0.24)), lineWidth: max(0.7, s * 0.013))
+
+        // Glossy dorsal highlight & subtle lateral-line shimmer.
+        skin.fill(
+            Path(ellipseIn: CGRect(x: -0.28 * s, y: -0.27 * s, width: 0.58 * s, height: 0.14 * s)),
+            with: .color(.white.opacity(0.18))
+        )
+
+        // Gill cover (operculum) curve and mouth crease.
+        var gill = Path()
+        gill.addArc(
+            center: CGPoint(x: 0.10 * s, y: 0.01 * s),
+            radius: 0.16 * s,
+            startAngle: .radians(-0.34 * .pi),
+            endAngle: .radians(0.36 * .pi),
+            clockwise: false
+        )
+        skin.stroke(gill, with: .color(deep.opacity(0.55)), style: StrokeStyle(lineWidth: max(1.0, s * 0.02), lineCap: .round))
+
+        var mouth = Path()
+        mouth.move(to: CGPoint(x: 0.49 * s, y: 0.03 * s))
+        mouth.addQuadCurve(to: CGPoint(x: 0.39 * s, y: 0.06 * s), control: CGPoint(x: 0.44 * s, y: 0.065 * s))
+        skin.stroke(mouth, with: .color(deep.opacity(0.65)), style: StrokeStyle(lineWidth: max(1.0, s * 0.018), lineCap: .round))
+
+        // 4. Translucent fluttering pectoral fin behind the gill.
+        var pec = context
+        pec.translateBy(x: 0.08 * s, y: 0.07 * s)
+        pec.rotate(by: .radians(0.18 + 0.18 * wag))
+        var pecPath = Path()
+        pecPath.move(to: .zero)
+        pecPath.addQuadCurve(to: CGPoint(x: -0.18 * s, y: 0.05 * s), control: CGPoint(x: -0.10 * s, y: -0.06 * s))
+        pecPath.addQuadCurve(to: .zero, control: CGPoint(x: -0.10 * s, y: 0.14 * s))
+        pecPath.closeSubpath()
+        pec.fill(pecPath, with: .color(light.opacity(0.55)))
+        pec.stroke(pecPath, with: .color(deep.opacity(0.35)), lineWidth: max(0.7, s * 0.012))
+
+        // 5. Glossy eye with iris ring and catchlight glint.
+        let eyeCenter = CGPoint(x: 0.27 * s, y: -0.06 * s)
+        let eyeR = 0.078 * s
+        context.fill(
+            Path(ellipseIn: CGRect(x: eyeCenter.x - eyeR, y: eyeCenter.y - eyeR, width: eyeR * 2, height: eyeR * 2)),
+            with: .color(rgb(1.0, 0.96, 0.84))
+        )
+        context.stroke(
+            Path(ellipseIn: CGRect(x: eyeCenter.x - eyeR, y: eyeCenter.y - eyeR, width: eyeR * 2, height: eyeR * 2)),
+            with: .color(deep.opacity(0.5)),
+            lineWidth: max(0.8, s * 0.014)
+        )
+        let pupilR = eyeR * 0.56
+        context.fill(
+            Path(ellipseIn: CGRect(x: eyeCenter.x + eyeR * 0.18 - pupilR, y: eyeCenter.y - pupilR, width: pupilR * 2, height: pupilR * 2)),
+            with: .color(rgb(0.06, 0.08, 0.12))
+        )
+        let glintR = eyeR * 0.24
+        context.fill(
+            Path(ellipseIn: CGRect(x: eyeCenter.x - eyeR * 0.05, y: eyeCenter.y - eyeR * 0.52, width: glintR * 2, height: glintR * 2)),
+            with: .color(.white)
+        )
     }
 }
 
@@ -608,7 +947,8 @@ struct TowingFish<Content: View>: View {
     let row: Double
     /// Points a second, at full speed in the middle.
     let speed: Double
-    /// 0...1: where along its swim it starts, so fish on different lines aren't in step.
+    /// 0...1: nominal starting offset, jittered randomly per reminder so fish never start in the
+    /// exact same spot twice.
     let start: Double
     let color: (Double, Double, Double)
     @ViewBuilder let content: () -> Content
@@ -619,8 +959,11 @@ struct TowingFish<Content: View>: View {
     /// Seconds spent held still so far, and when the current hold began.
     @State private var held: Double = 0
     @State private var holdStart: Double?
+    @State private var randomPhase = Double.random(in: 0..<1)
+    @State private var speedScale = Double.random(in: 0.88...1.14)
+    @State private var dappled = Bool.random()
 
-    private let fishSize = 70.0
+    private let fishSize = 74.0
     private let line = 34.0
 
     var body: some View {
@@ -656,24 +999,26 @@ struct TowingFish<Content: View>: View {
     }
 
     private func pose(at time: Double, in size: CGSize) -> Pose {
+        let effectiveStart = start + randomPhase
+        let effectiveSpeed = speed * speedScale
         let half = contentSize.width / 2
         let reach = half + line + fishSize / 2  // From the middle of what is towed to the fish.
         let low = 20 + reach + fishSize / 2
         let span = max(size.width - 2 * low, 1)
-        // Along and back as a smooth swing, at `speed` in the middle and slowing to turn at each side.
-        let angle = 2 * time * speed / span + start * 2 * .pi
+        // Along and back as a smooth swing, at `effectiveSpeed` in the middle and slowing to turn at each side.
+        let angle = 2 * time * effectiveSpeed / span + effectiveStart * 2 * .pi
         let x = low + span * (1 - cos(angle)) / 2
         let heading = sin(angle)
         // The fish leads; near a turn it swims back past behind what it tows.
         let lead = min(max(heading * 3, -1), 1)
-        let y = size.height * row + 8 * sin(time * 0.8 + start * 10)
+        let y = size.height * row + 8 * sin(time * 0.8 + effectiveStart * 10)
         return Pose(anchor: CGPoint(x: x, y: y),
-                    fish: CGPoint(x: x + lead * reach, y: y + 4 * sin(time * 1.7 + start * 5)),
+                    fish: CGPoint(x: x + lead * reach, y: y + 4 * sin(time * 1.7 + effectiveStart * 5)),
                     facing: heading >= 0 ? 1 : -1)
     }
 
     private func draw(_ pose: Pose, time: Double, in context: inout GraphicsContext) {
-        let tail = CGPoint(x: pose.fish.x - pose.facing * fishSize * 0.75, y: pose.fish.y)
+        let tail = CGPoint(x: pose.fish.x - pose.facing * fishSize * 0.72, y: pose.fish.y)
         var rope = Path()
         rope.move(to: tail)
         rope.addQuadCurve(to: pose.anchor,
@@ -683,7 +1028,13 @@ struct TowingFish<Content: View>: View {
         var fish = context
         fish.translateBy(x: pose.fish.x, y: pose.fish.y)
         fish.scaleBy(x: pose.facing, y: 1)
-        FishTank.drawFish(in: &fish, size: fishSize, color: color, striped: false, wag: sin(time * 6 + start * 9))
+        FishTank.drawFish(
+            in: &fish,
+            size: fishSize,
+            color: color,
+            marking: dappled ? .dappled : .plain,
+            wag: sin(time * 6 + (start + randomPhase) * 9)
+        )
     }
 
     private func hold(_ hovering: Bool) {
