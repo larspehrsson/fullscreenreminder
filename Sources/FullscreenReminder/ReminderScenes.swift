@@ -956,6 +956,10 @@ struct TowingFish<Content: View>: View {
     @AppStorage(ReminderPreferences.animateBackgroundKey) private var animate: Bool?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var contentSize: CGSize = .zero
+    /// Locked from the first layout pass so label changes (e.g. Shift -> "Dismiss All") never
+    /// alter `span` and make the fish jump.
+    @State private var trackHalfWidth: Double?
+    @State private var appeared = Date().timeIntervalSinceReferenceDate
     /// Seconds spent held still so far, and when the current hold began.
     @State private var held: Double = 0
     @State private var holdStart: Double?
@@ -971,17 +975,17 @@ struct TowingFish<Content: View>: View {
         GeometryReader { proxy in
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moving || holdStart != nil)) { context in
                 let clock = context.date.timeIntervalSinceReferenceDate
-                let time = moving ? (holdStart ?? clock) - held : 0
-                let pose = pose(at: time, in: proxy.size)
+                let elapsed = moving ? max((holdStart ?? clock) - appeared - held, 0) : 0
+                let pose = pose(at: elapsed, in: proxy.size)
                 ZStack {
-                    Canvas { canvas, _ in draw(pose, time: time, in: &canvas) }
+                    Canvas { canvas, _ in draw(pose, time: elapsed, in: &canvas) }
                         .allowsHitTesting(false)
                     content()
                         .fixedSize()
                         .background(GeometryReader { inner in
                             Color.clear
-                                .onAppear { contentSize = inner.size }
-                                .onChange(of: inner.size) { _, newSize in contentSize = newSize }
+                                .onAppear { noteContentSize(inner.size) }
+                                .onChange(of: inner.size) { _, newSize in noteContentSize(newSize) }
                         })
                         .onHover { hold($0) }
                         .position(pose.anchor)
@@ -993,36 +997,51 @@ struct TowingFish<Content: View>: View {
     private struct Pose {
         /// Centre of what is towed.
         var anchor: CGPoint
+        /// Leading edge of what is towed, where the tow line attaches.
+        var hitch: CGPoint
         var fish: CGPoint
         /// 1 swimming right, -1 left.
         var facing: Double
     }
 
+    private func noteContentSize(_ newSize: CGSize) {
+        contentSize = newSize
+        if trackHalfWidth == nil, newSize.width > 0 {
+            trackHalfWidth = newSize.width / 2
+        }
+    }
+
     private func pose(at time: Double, in size: CGSize) -> Pose {
         let effectiveStart = start + randomPhase
         let effectiveSpeed = speed * speedScale
-        let half = contentSize.width / 2
-        let reach = half + line + fishSize / 2  // From the middle of what is towed to the fish.
-        let low = 20 + reach + fishSize / 2
+        let liveHalf = contentSize.width / 2
+        let baseHalf = trackHalfWidth ?? liveHalf
+        let baseReach = baseHalf + line + fishSize / 2
+        let low = 44 + baseReach + fishSize / 2
         let span = max(size.width - 2 * low, 1)
         // Along and back as a smooth swing, at `effectiveSpeed` in the middle and slowing to turn at each side.
         let angle = 2 * time * effectiveSpeed / span + effectiveStart * 2 * .pi
-        let x = low + span * (1 - cos(angle)) / 2
+        let baseAnchorX = low + span * (1 - cos(angle)) / 2
         let heading = sin(angle)
         // The fish leads; near a turn it swims back past behind what it tows.
         let lead = min(max(heading * 3, -1), 1)
+        // Keep the fish and the leading edge of the sign pinned when the label widens or narrows.
+        let anchorX = baseAnchorX - lead * (liveHalf - baseHalf)
         let y = size.height * row + 8 * sin(time * 0.8 + effectiveStart * 10)
-        return Pose(anchor: CGPoint(x: x, y: y),
-                    fish: CGPoint(x: x + lead * reach, y: y + 4 * sin(time * 1.7 + effectiveStart * 5)),
-                    facing: heading >= 0 ? 1 : -1)
+        return Pose(
+            anchor: CGPoint(x: anchorX, y: y),
+            hitch: CGPoint(x: baseAnchorX + lead * baseHalf, y: y),
+            fish: CGPoint(x: baseAnchorX + lead * baseReach, y: y + 4 * sin(time * 1.7 + effectiveStart * 5)),
+            facing: heading >= 0 ? 1 : -1
+        )
     }
 
     private func draw(_ pose: Pose, time: Double, in context: inout GraphicsContext) {
         let tail = CGPoint(x: pose.fish.x - pose.facing * fishSize * 0.72, y: pose.fish.y)
         var rope = Path()
         rope.move(to: tail)
-        rope.addQuadCurve(to: pose.anchor,
-                          control: CGPoint(x: (tail.x + pose.anchor.x) / 2, y: max(tail.y, pose.anchor.y) + 12))
+        rope.addQuadCurve(to: pose.hitch,
+                          control: CGPoint(x: (tail.x + pose.hitch.x) / 2, y: max(tail.y, pose.hitch.y) + 12))
         context.stroke(rope, with: .color(.white.opacity(0.55)), lineWidth: 1.5)
 
         var fish = context
