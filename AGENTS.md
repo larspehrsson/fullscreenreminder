@@ -27,6 +27,8 @@ macOS menu bar app (Swift/SwiftUI) that shows full-screen reminders for upcoming
 - `ReminderOccurrenceID` is the key type used across `reminderTimers`, `reminderEvents`, `triggeredReminderLeadTimes`, and `snoozeTimers`. It pairs `eventIdentifier` with `occurrenceStart` (= `event.startDate`) so each occurrence of a recurring series has a distinct key.
 - `reminderEvents[occurrenceID]` caches the `EKEvent` object for each scheduled occurrence. This is the preferred lookup when a timer fires. The fallback chain is: `reminderEvents` → search `upcomingEvents` by identifier + start date → `eventStore.event(withIdentifier:)` (last resort; may return wrong occurrence for recurring events).
 - `AppDelegate.upcomingEvents` is the current list of fetched `EKEvent` objects, refreshed every minute and on EventKit change notifications.
+- Themes whose background views hold per-reminder `@State` (such as random seeds) must be exposed on `ReminderTheme` as a computed `static var` or `static func`, never `static let` (which freezes `@State(initialValue:)` across reminders).
+- In animated views whose travel span depends on measured content size (such as `TowingFish`), measure elapsed time from `@State` capture time rather than raw `timeIntervalSinceReferenceDate`, and lock the track width on first non-zero measurement so dynamic label changes (e.g. holding `Shift` for `"Dismiss All"`) never jump the animation phase.
 
 ## Known/fixed bug — recurring meeting shows wrong time in popup
 
@@ -40,12 +42,16 @@ macOS menu bar app (Swift/SwiftUI) that shows full-screen reminders for upcoming
 - `ReminderOccurrenceID` now always uses `event.startDate` (stable, unique per occurrence).
 - Both fallback sites (`handleScheduledReminder` and the snooze timer handler) now search `upcomingEvents` for an occurrence matching `eventIdentifier` + `startDate` within 60 s before falling through to `eventStore.event(withIdentifier:)`.
 
-## Build & deploy
+## Workflow, build & deploy
+
+- **Commit between each change:** Create a separate, focused git commit (`feat: ...`, `fix: ...`) after each completed and verified change rather than batching multiple requests together.
+- **Deploy locally after code changes:** Unless asked not to, build, install to `/Applications`, and relaunch after completing code changes:
 
 ```shell
-./build.sh
-killall FullscreenReminder
-cp -r "dist/FullscreenReminder.app" /Applications
+NO_OPEN=1 ./build.sh
+killall FullscreenReminder || true
+rm -rf "/Applications/FullscreenReminder.app"
+cp -R "dist/FullscreenReminder.app" /Applications
 open "/Applications/FullscreenReminder.app"
 ```
 
