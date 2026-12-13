@@ -32,6 +32,7 @@ enum ReminderStyle: String, CaseIterable, Identifiable {
     case hourglass = "Hourglass"
     case starfield = "Starfield"
     case fishTank = "Fish Tank"
+    case castaway = "Castaway"
     /// The Dismiss button runs away from the pointer for a while. Escape always closes.
     case tricky = "Tricky"
     /// A different one of the ticked styles (`ReminderPreferences.randomStyles`) for every reminder.
@@ -134,7 +135,7 @@ struct ReminderPreferences {
         let defaults = UserDefaults.standard
         guard defaults.string(forKey: reminderStyleKey) == "Random (Solid)" else { return }
         let solid: [ReminderStyle] = [.sunset, .neon, .ocean, .paper, .christmas, .toasters, .coffee,
-                                      .hourglass, .starfield, .fishTank]
+                                      .hourglass, .starfield, .fishTank, .castaway]
         randomStyles = Set(solid)
         reminderStyle = .random
     }

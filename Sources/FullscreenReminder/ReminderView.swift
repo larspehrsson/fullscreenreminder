@@ -66,7 +66,7 @@ struct ReminderView: View {
             case .classic:
                 classicBody
             case .glassmorphism, .sunset, .neon, .ocean, .paper, .christmas, .toasters, .coffee, .hourglass,
-                 .starfield, .fishTank, .tricky, .random:
+                 .starfield, .fishTank, .castaway, .tricky, .random:
                 themedBody(ReminderTheme.theme(for: displayedStyle, meeting: ReminderMeeting(event: event)))
             }
         }
@@ -107,15 +107,6 @@ struct ReminderView: View {
                 swimmingContent(theme, infoColor: infoColor)
             } else {
                 VStack(spacing: 32) {
-                    if let icon = appIcon {
-                        Image(nsImage: icon)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 80, height: 80)
-                            .cornerRadius(20)
-                            .shadow(color: .black.opacity(0.3), radius: 10, x: 0, y: 5)
-                    }
-
                     VStack(spacing: 12) {
                         titleText(theme)
                             .padding(.horizontal)
@@ -148,6 +139,7 @@ struct ReminderView: View {
                     }
                 }
                 .padding(40)
+                .offset(y: displayedStyle == .castaway ? -screenSize.height * 0.13 : 0)
             }
         }
         .coordinateSpace(name: Self.space)
@@ -173,6 +165,7 @@ struct ReminderView: View {
         Text(timeRange)
             .font(.system(size: 24, weight: .medium, design: .rounded))
             .foregroundColor(theme.secondaryColor)
+            .shadow(color: theme.colorScheme == .dark ? .black.opacity(0.35) : .clear, radius: 3)
     }
 
     @ViewBuilder
@@ -330,14 +323,6 @@ struct ReminderView: View {
 
     var classicBody: some View {
         VStack(spacing: 20) {
-            if let icon = appIcon {
-                Image(nsImage: icon)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 72, height: 72)
-                    .cornerRadius(16)
-                    .shadow(radius: 8)
-            }
             Text("Meeting Reminder")
                 .font(.largeTitle)
             Text(event.title)
@@ -622,14 +607,6 @@ private extension ReminderView {
         let now = Date()
         guard let endDate = event.endDate else { return event.startDate <= now }
         return event.startDate <= now && now < endDate
-    }
-
-    var appIcon: NSImage? {
-        if let url = Bundle.main.url(forResource: "appicon", withExtension: "png"),
-           let image = NSImage(contentsOf: url) {
-            return image
-        }
-        return NSApp.applicationIconImage
     }
 
     static let timeFormatter: DateFormatter = {

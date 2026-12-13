@@ -41,6 +41,8 @@ struct ReminderTheme {
             return starfield(meeting)
         case .fishTank:
             return fishTank
+        case .castaway:
+            return castaway(meeting)
         case .tricky:
             return tricky
         }
@@ -144,6 +146,19 @@ struct ReminderTheme {
         pillFill: Color(red: 0.0, green: 0.08, blue: 0.18).opacity(0.55),
         titleDesign: .rounded
     )
+
+    /// A lone castaway on a tiny desert island beneath a swaying coconut palm, cycling through
+    /// small island antics and lighting a signal fire as the meeting starts.
+    static func castaway(_ meeting: ReminderMeeting) -> ReminderTheme {
+        ReminderTheme(
+            background: AnyView(CastawayBackground(meeting: meeting)),
+            secondaryColor: .white.opacity(0.95),
+            upcomingColor: Color(red: 1.0, green: 0.90, blue: 0.48),
+            inProgressColor: Color(red: 1.0, green: 0.48, blue: 0.40),
+            pillFill: Color(red: 0.02, green: 0.16, blue: 0.28).opacity(0.62),
+            titleDesign: .rounded
+        )
+    }
 
     /// Playful drifting stripes. The fun is in `ReminderView`: the Dismiss button runs away.
     static let tricky = ReminderTheme(
