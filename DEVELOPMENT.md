@@ -42,7 +42,7 @@ open "/Applications/FullscreenReminder.app"
 
 ## Releases (GitHub Actions)
 
-`.github/workflows/build.yml` builds a universal app on every push, signs it with the Developer ID certificate, notarizes and staples it, and packages a ZIP and a DMG.
+`.github/workflows/build.yml` builds a universal app on every push, signs it with the Developer ID certificate, notarizes and staples it, and packages a ZIP and a DMG. CI signs with [rcodesign](https://github.com/indygreg/apple-platform-rs) straight from the certificate file (`CODESIGN_P12_FILE`), not with `codesign` and a keychain: `ghrunner` never logs in, and macOS only lets `codesign` use a keychain's private key in a login session. The DMG is then left unsigned, because rcodesign's DMG signatures fail `codesign`'s check, but it is notarized and stapled like the app.
 
 - **Push to `main`:** the files replace those on the [`latest`](https://github.com/larspehrsson/fullscreenreminder/releases/tag/latest) pre-release (version `1.1.<run number>`).
 - **Push a tag `vX.Y.Z`:** a release `FullscreenReminder X.Y.Z` is created with the files:
@@ -53,7 +53,7 @@ open "/Applications/FullscreenReminder.app"
 
 - **Pull requests / manual runs:** build only; the files are attached to the run as an artifact.
 
-**Where it runs:** pushes to `main`, tags and manual runs build on a self-hosted runner on Lars's Mac (`mac-local-fullscreenreminder`, in `~/actions-runner-fullscreenreminder`, running as a login service), so they don't wait for GitHub's macOS pool. Pull requests build on GitHub's `macos-15`: the repository is public, and code from a fork's pull request must never run on that Mac. While the Mac is off or asleep, builds wait in the queue. To go back to GitHub's runners, set `runs-on: macos-15` in the workflow.
+**Where it runs:** pushes to `main`, tags and manual runs build on a self-hosted runner on Lars's Mac (`mac-local-fullscreenreminder`), so they don't wait for GitHub's macOS pool. It runs as `ghrunner`, a hidden user with no password and no login, which can't read anyone's home folder: the runner is in `/Users/ghrunner/actions-runner-fullscreenreminder` and is started at boot by a system service, `/Library/LaunchDaemons/actions.runner.larspehrsson-fullscreenreminder.mac-local-fullscreenreminder.plist`, which also writes its logs to `/Users/ghrunner/Library/Logs/`. Pull requests build on GitHub's `macos-15`: the repository is public, and code from a fork's pull request must never run on that Mac. While the Mac is off or asleep, builds wait in the queue. To go back to GitHub's runners, set `runs-on: macos-15` in the workflow.
 
 **Download totals:** every build replaces the files on `latest`, which starts GitHub's download counts at 0 again, so the publish step first adds the old files' counts to running totals in `downloads.json` on the release, and the release notes show them. "Downloads" are the ZIP and DMG; "update checks" are Sparkle fetching `appcast.xml`, about once a day for each copy in use, so a day's worth is a rough count of active installs. The totals start on 12 December 2026. To read them:
 
