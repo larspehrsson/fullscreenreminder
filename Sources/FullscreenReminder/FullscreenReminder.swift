@@ -17,6 +17,7 @@ enum FullscreenReminderApp {
 
 extension Notification.Name {
     static let refreshMeetings = Notification.Name("refreshMeetings")
+    static let updateStatusBar = Notification.Name("updateStatusBar")
 }
 
 class AppDelegate: NSObject, NSApplicationDelegate {
@@ -65,18 +66,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingReminders: [PendingReminder] = []
     var upcomingEvents: [EKEvent] = []
     lazy var calendarSelectionViewModel = CalendarSelectionViewModel(eventStore: eventStore)
-    lazy var statusBarIcon: NSImage? = {
-        if let url = Bundle.main.url(forResource: "processbar", withExtension: "png"),
-           let image = NSImage(contentsOf: url) {
-            image.size = NSSize(width: 22, height: 22)
-            image.isTemplate = false
-            return image
-        }
-        let fallback = NSApp.applicationIconImage
-        fallback?.size = NSSize(width: 22, height: 22)
-        fallback?.isTemplate = false
-        return fallback
-    }()
     private let eventStoreQueue = DispatchQueue(label: "FullscreenReminder.EventStore")
     lazy var settingsWindowController = SettingsWindowController()
     private let meetingsViewModel = MeetingsViewModel()
@@ -120,6 +109,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         NotificationCenter.default.addObserver(self, selector: #selector(cancelFutureRemindersNotification(_:)), name: .cancelFutureReminders, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshMeetingsNotification(_:)), name: .refreshMeetings, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(updateStatusBarNotification(_:)), name: .updateStatusBar, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(eventStoreChangedNotification(_:)), name: .EKEventStoreChanged, object: eventStore)
         NotificationCenter.default.addObserver(self, selector: #selector(previewReminderNotification(_:)), name: .previewReminder, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(snoozeReminderNotification(_:)), name: .snoozeReminder, object: nil)
@@ -129,12 +119,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(screenUnlocked), name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
 
         if let button = statusBarItem.button {
-            button.title = "Next Meeting"
             button.action = #selector(statusBarItemClicked)
             button.target = self
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.imageScaling = .scaleProportionallyDown
         }
+        updateStatusItem()
 
         // Preload meetings popover on the main thread so it is safe to use later
         _ = meetingsPopoverController
@@ -267,10 +257,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func updateStatusItem() {
         guard let button = statusBarItem.button else { return }
-        if let icon = statusBarIcon {
-            button.image = icon
-            button.imageScaling = .scaleProportionallyDown
-        }
+        button.image = ReminderPreferences.currentMenuBarImage
+        button.imageScaling = .scaleProportionallyDown
         button.imagePosition = .imageOnly
         button.title = ""
 
@@ -769,6 +757,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func refreshMeetingsNotification(_ notification: Notification) {
         fetchNextMeeting()
+    }
+
+    @objc private func updateStatusBarNotification(_ notification: Notification) {
+        updateStatusItem()
     }
 
     private func updateStatusForCurrent(event: EKEvent, button: NSStatusBarButton) {

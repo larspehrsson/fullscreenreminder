@@ -95,6 +95,8 @@ struct ReminderPreferences {
     static let menuBarLookaheadHoursKey = "menuBarLookaheadHours"
     /// When on, the menu bar never shows a meeting from tomorrow or later.
     static let menuBarTodayOnlyKey = "menuBarTodayOnly"
+    static let menuBarIconKey = "menuBarIcon"
+    static let menuBarIconAppearanceKey = "menuBarIconAppearance"
     static let snoozeMinutesKey = "snoozeMinutes"
     /// Unset until the user flips the switch: until then, backgrounds move unless Reduce Motion is on.
     static let animateBackgroundKey = "animateBackground"
@@ -124,6 +126,8 @@ struct ReminderPreferences {
             daysToDisplayKey: defaultDaysToDisplay,
             menuBarLookaheadHoursKey: defaultMenuBarLookaheadHours,
             menuBarTodayOnlyKey: true,
+            menuBarIconKey: MenuBarIcon.ribbon.rawValue,
+            menuBarIconAppearanceKey: MenuBarIconAppearance.color.rawValue,
             snoozeMinutesKey: defaultSnoozeMinutes
         ])
         migrateLeadTimesIfNeeded()
@@ -257,6 +261,30 @@ struct ReminderPreferences {
     static var showMeetingTitleInMenu: Bool {
         get { UserDefaults.standard.bool(forKey: showMeetingTitleInMenuKey) }
         set { UserDefaults.standard.set(newValue, forKey: showMeetingTitleInMenuKey) }
+    }
+
+    static var menuBarIcon: MenuBarIcon {
+        get {
+            let raw = UserDefaults.standard.string(forKey: menuBarIconKey) ?? MenuBarIcon.ribbon.rawValue
+            return MenuBarIcon(rawValue: raw) ?? .ribbon
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: menuBarIconKey)
+        }
+    }
+
+    static var menuBarIconAppearance: MenuBarIconAppearance {
+        get {
+            let raw = UserDefaults.standard.string(forKey: menuBarIconAppearanceKey) ?? MenuBarIconAppearance.color.rawValue
+            return MenuBarIconAppearance(rawValue: raw) ?? .color
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: menuBarIconAppearanceKey)
+        }
+    }
+
+    static var currentMenuBarImage: NSImage {
+        menuBarIcon.image(appearance: menuBarIconAppearance)
     }
 
     static var selectedCalendarIDs: Set<String> {

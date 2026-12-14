@@ -16,6 +16,9 @@ struct SettingsView: View {
     @AppStorage(ReminderPreferences.menuBarTodayOnlyKey) private var menuBarTodayOnly = true
     @AppStorage(ReminderPreferences.showMeetingTitleInMenuKey) private var showMeetingTitleInMenu =
         true
+    @AppStorage(ReminderPreferences.menuBarIconKey) private var menuBarIcon = MenuBarIcon.ribbon
+    @AppStorage(ReminderPreferences.menuBarIconAppearanceKey) private var menuBarIconAppearance =
+        MenuBarIconAppearance.color
     @AppStorage(ReminderPreferences.reminderStyleKey) private var reminderStyle = ReminderStyle.random
     @AppStorage(ReminderPreferences.daysToDisplayKey) private var daysToDisplay =
         ReminderPreferences.defaultDaysToDisplay
@@ -111,6 +114,8 @@ struct SettingsView: View {
         }
 
         Section("Menu Bar") {
+            menuBarIconPicker
+
             Toggle("Show Meeting Title in Menu Bar", isOn: $showMeetingTitleInMenu)
                 .onChange(of: showMeetingTitleInMenu) { _, _ in
                     NotificationCenter.default.post(name: .refreshMeetings, object: nil)
@@ -158,6 +163,68 @@ struct SettingsView: View {
                 NotificationCenter.default.post(name: .refreshMeetings, object: nil)
             }
         }
+    }
+
+    private var menuBarIconPicker: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Icon")
+                Spacer()
+                Picker("Icon Appearance", selection: $menuBarIconAppearance) {
+                    ForEach(MenuBarIconAppearance.allCases) { appearance in
+                        Text(appearance.rawValue).tag(appearance)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .onChange(of: menuBarIconAppearance) { _, _ in
+                    NotificationCenter.default.post(name: .updateStatusBar, object: nil)
+                }
+            }
+
+            HStack(spacing: 8) {
+                ForEach(MenuBarIcon.allCases) { icon in
+                    menuBarIconCard(icon)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func menuBarIconCard(_ icon: MenuBarIcon) -> some View {
+        let isSelected = menuBarIcon == icon
+        let nsImage = icon.image(appearance: menuBarIconAppearance)
+        return Button {
+            menuBarIcon = icon
+            NotificationCenter.default.post(name: .updateStatusBar, object: nil)
+        } label: {
+            VStack(spacing: 6) {
+                Image(nsImage: nsImage)
+                    .renderingMode(menuBarIconAppearance.isMonochrome ? .template : .original)
+                    .foregroundStyle(.primary)
+                    .id("\(icon.rawValue)-\(menuBarIconAppearance.rawValue)")
+                    .frame(width: 24, height: 22)
+                Text(icon.rawValue)
+                    .font(.caption)
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isSelected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.10),
+                                  lineWidth: isSelected ? 2 : 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(icon.rawValue) (\(menuBarIconAppearance.rawValue))")
     }
 
     /// Tick boxes for the styles Random picks from.
