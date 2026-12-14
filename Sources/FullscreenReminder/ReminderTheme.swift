@@ -351,9 +351,10 @@ struct OceanBackground: View {
 }
 
 struct ChristmasBackground: View {
-    /// Captured per reminder window so snow builds up from startup and Santa's sleigh crosses
-    /// immediately on open and then every 30 seconds.
+    /// Captured per reminder window so snow builds up from startup and Santa's sleigh waits a
+    /// random 1–5 s, picks a random direction, and returns the other way every 15–30 s.
     @State private var appeared: Double?
+    @State private var sleighSeed = UInt64.random(in: 1...UInt64.max)
 
     var body: some View {
         AnimatedBackground { t, size in
@@ -381,7 +382,7 @@ struct ChristmasBackground: View {
                         y: size.height * (0.25 + 0.05 * wave(t, period: 29, phase: 1))
                     )
                 Snowfall(time: t)
-                SnowDrift(depth: driftDepth, elapsed: elapsed, still: t == 0)
+                SnowDrift(depth: driftDepth, elapsed: elapsed, still: t == 0, sleighSeed: sleighSeed)
             }
         }
         .onAppear {
@@ -451,14 +452,14 @@ private struct Snowfall: View {
 }
 
 /// Snow lying on the ground, in soft drifts, building up while the reminder is open, with Santa
-/// and his reindeer sleigh trotting across on startup and returning every 30 seconds.
+/// and his reindeer sleigh trotting back and forth across the moguls.
 private struct SnowDrift: View {
     /// 0 bare ground ... 1 fully built up.
     let depth: Double
     let elapsed: Double
     let still: Bool
+    let sleighSeed: UInt64
 
-    private static let repeatInterval = 30.0
     private static let crossingDuration = 9.0
 
     /// Starts with a cosy layer on the ground and builds up: about two-thirds deep after a minute.
@@ -511,22 +512,38 @@ private struct SnowDrift: View {
         ))
     }
 
+    private func activeSleighJourney() -> (progress: Double, direction: Double)? {
+        if still {
+            return (0.62, 1.0)
+        }
+        var rng = SeededRandom(seed: sleighSeed)
+        var direction: Double = rng.next() < 0.5 ? 1.0 : -1.0
+        var start = 1.0 + rng.next() * 4.0  // 1–5 s initial wait
+        // Guard upper bound (~2 hours of crossings) so corrupt timestamps can never loop forever.
+        for _ in 0..<300 {
+            if elapsed < start {
+                return nil
+            }
+            let end = start + Self.crossingDuration
+            if elapsed <= end {
+                return ((elapsed - start) / Self.crossingDuration, direction)
+            }
+            start = end + 15.0 + rng.next() * 15.0  // Return the other way 15–30 s later
+            direction = -direction
+        }
+        return nil
+    }
+
     private func drawSleighPass(in context: inout GraphicsContext, size: CGSize, frontHeight: Double) {
         let rigWidth = min(size.width * 0.30, size.height * 0.48)
-        guard rigWidth > 20 else { return }
+        guard rigWidth > 20, let journey = activeSleighJourney() else { return }
 
-        let progress: Double
-        if still {
-            progress = 0.62
-        } else {
-            let into = elapsed.truncatingRemainder(dividingBy: Self.repeatInterval)
-            guard into <= Self.crossingDuration else { return }
-            progress = into / Self.crossingDuration
-        }
-
-        let startX = -rigWidth * 0.56
-        let endX = size.width + rigWidth * 0.56
-        let cx = startX + (endX - startX) * progress
+        let margin = rigWidth * 0.56
+        let leftEdge = -margin
+        let rightEdge = size.width + margin
+        let cx = journey.direction >= 0
+            ? leftEdge + (rightEdge - leftEdge) * journey.progress
+            : rightEdge - (rightEdge - leftEdge) * journey.progress
 
         // Follow the rolling snowdrift height and tilt gently with its slope.
         let sampleSpan = rigWidth * 0.28
@@ -538,6 +555,7 @@ private struct SnowDrift: View {
         var rig = context
         rig.translateBy(x: cx, y: groundY)
         rig.rotate(by: .radians(slope))
+        rig.scaleBy(x: journey.direction, y: 1)
         SantaSleighArtwork.draw(in: &rig, width: rigWidth, time: still ? 0.35 : elapsed)
     }
 }
