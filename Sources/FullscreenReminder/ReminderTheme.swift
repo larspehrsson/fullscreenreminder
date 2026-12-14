@@ -85,14 +85,17 @@ struct ReminderTheme {
         pillFill: .black.opacity(0.3)
     )
 
-    /// A snowy winter night: snow falls and drifts, with warm red and gold lights glowing.
-    static let christmas = ReminderTheme(
-        background: AnyView(ChristmasBackground()),
-        upcomingColor: Color(red: 1.0, green: 0.84, blue: 0.4),
-        inProgressColor: Color(red: 1.0, green: 0.35, blue: 0.35),
-        pillFill: Color(red: 0.0, green: 0.12, blue: 0.08).opacity(0.55),
-        titleDesign: .serif
-    )
+    /// A snowy winter night: snow falls and drifts, with Santa and his reindeer sleigh trotting
+    /// past on startup and every 30 seconds.
+    static var christmas: ReminderTheme {
+        ReminderTheme(
+            background: AnyView(ChristmasBackground()),
+            upcomingColor: Color(red: 1.0, green: 0.84, blue: 0.4),
+            inProgressColor: Color(red: 1.0, green: 0.35, blue: 0.35),
+            pillFill: Color(red: 0.0, green: 0.12, blue: 0.08).opacity(0.55),
+            titleDesign: .serif
+        )
+    }
 
     /// A nod to the 1990s screensavers: winged chrome toasters and slices of toast flying across
     /// a night sky.
@@ -348,12 +351,14 @@ struct OceanBackground: View {
 }
 
 struct ChristmasBackground: View {
-    /// When this reminder appeared, so the snow on the ground can build up from then. Set on
-    /// appear: the view itself is made once and kept in `ReminderTheme.christmas`.
+    /// Captured per reminder window so snow builds up from startup and Santa's sleigh crosses
+    /// immediately on open and then every 30 seconds.
     @State private var appeared: Double?
 
     var body: some View {
         AnimatedBackground { t, size in
+            let elapsed = t == 0 ? 0 : max(t - (appeared ?? t), 0)
+            let driftDepth = t == 0 ? 0.7 : SnowDrift.depth(after: elapsed)
             ZStack {
                 // Night sky fading down to deep pine green.
                 LinearGradient(
@@ -376,12 +381,14 @@ struct ChristmasBackground: View {
                         y: size.height * (0.25 + 0.05 * wave(t, period: 29, phase: 1))
                     )
                 Snowfall(time: t)
-                // Drawn over the flakes, so they land in it. Time stands at 0 when the background
-                // is still: then show a settled layer instead of growing one.
-                SnowDrift(depth: t == 0 ? 0.7 : SnowDrift.depth(after: t - (appeared ?? t)))
+                SnowDrift(depth: driftDepth, elapsed: elapsed, still: t == 0)
             }
         }
-        .onAppear { appeared = Date().timeIntervalSinceReferenceDate }
+        .onAppear {
+            if appeared == nil {
+                appeared = Date().timeIntervalSinceReferenceDate
+            }
+        }
     }
 }
 
@@ -443,41 +450,57 @@ private struct Snowfall: View {
     }
 }
 
-/// Snow lying on the ground, in soft drifts, building up while the reminder is open.
+/// Snow lying on the ground, in soft drifts, building up while the reminder is open, with Santa
+/// and his reindeer sleigh trotting across on startup and returning every 30 seconds.
 private struct SnowDrift: View {
     /// 0 bare ground ... 1 fully built up.
     let depth: Double
+    let elapsed: Double
+    let still: Bool
 
-    /// Grows quickly at first, then more slowly: about two-thirds built after a minute.
+    private static let repeatInterval = 30.0
+    private static let crossingDuration = 9.0
+
+    /// Starts with a cosy layer on the ground and builds up: about two-thirds deep after a minute.
     static func depth(after seconds: Double) -> Double {
-        0.08 + 0.92 * (1 - exp(-max(seconds, 0) / 60))
+        0.22 + 0.78 * (1 - exp(-max(seconds, 0) / 60))
     }
 
     var body: some View {
         Canvas { context, size in
             let maxHeight = size.height * 0.12 * depth
-            // A back layer a little lower and greyer, then the front layer, for some depth.
-            draw(in: &context, size: size, height: maxHeight * 0.8, phase: 1.7,
-                 color: Color(red: 0.78, green: 0.84, blue: 0.92))
-            draw(in: &context, size: size, height: maxHeight, phase: 0,
-                 color: Color(red: 0.96, green: 0.98, blue: 1.0))
+            // Back drift first, then Santa's sleigh riding along the front drift's crest, then the
+            // bright front drift so the runners and hooves tuck softly into the snow.
+            drawDrift(in: &context, size: size, height: maxHeight * 0.8, phase: 1.7,
+                      color: Color(red: 0.78, green: 0.84, blue: 0.92))
+            drawSleighPass(in: &context, size: size, frontHeight: maxHeight)
+            drawDrift(in: &context, size: size, height: maxHeight, phase: 0,
+                      color: Color(red: 0.96, green: 0.98, blue: 1.0))
         }
         .allowsHitTesting(false)
     }
 
-    private func draw(in context: inout GraphicsContext, size: CGSize, height: Double, phase: Double, color: Color) {
+    private func driftShape(at u: Double, phase: Double) -> Double {
+        0.72
+            + 0.16 * sin(u * 2 * .pi * 1.3 + phase)
+            + 0.08 * sin(u * 2 * .pi * 3.1 + phase * 2.3)
+            + 0.04 * sin(u * 2 * .pi * 7.7 + phase * 0.6)
+    }
+
+    private func frontDriftY(at x: Double, size: CGSize, height: Double) -> Double {
+        let u = min(max(x / max(size.width, 1), 0), 1)
+        return size.height - height * driftShape(at: u, phase: 0)
+    }
+
+    private func drawDrift(in context: inout GraphicsContext, size: CGSize, height: Double, phase: Double, color: Color) {
         guard height > 0.5 else { return }
         var path = Path()
         path.move(to: CGPoint(x: 0, y: size.height))
         let steps = 120
         for step in 0...steps {
-            let x = Double(step) / Double(steps)
-            // Rolling drifts: a few slow waves added together, never below half the height.
-            let shape = 0.72
-                + 0.16 * sin(x * 2 * .pi * 1.3 + phase)
-                + 0.08 * sin(x * 2 * .pi * 3.1 + phase * 2.3)
-                + 0.04 * sin(x * 2 * .pi * 7.7 + phase * 0.6)
-            path.addLine(to: CGPoint(x: x * size.width, y: size.height - height * shape))
+            let u = Double(step) / Double(steps)
+            let y = size.height - height * driftShape(at: u, phase: phase)
+            path.addLine(to: CGPoint(x: u * size.width, y: y))
         }
         path.addLine(to: CGPoint(x: size.width, y: size.height))
         path.closeSubpath()
@@ -486,6 +509,347 @@ private struct SnowDrift: View {
             startPoint: CGPoint(x: 0, y: size.height - height),
             endPoint: CGPoint(x: 0, y: size.height)
         ))
+    }
+
+    private func drawSleighPass(in context: inout GraphicsContext, size: CGSize, frontHeight: Double) {
+        let rigWidth = min(size.width * 0.30, size.height * 0.48)
+        guard rigWidth > 20 else { return }
+
+        let progress: Double
+        if still {
+            progress = 0.62
+        } else {
+            let into = elapsed.truncatingRemainder(dividingBy: Self.repeatInterval)
+            guard into <= Self.crossingDuration else { return }
+            progress = into / Self.crossingDuration
+        }
+
+        let startX = -rigWidth * 0.56
+        let endX = size.width + rigWidth * 0.56
+        let cx = startX + (endX - startX) * progress
+
+        // Follow the rolling snowdrift height and tilt gently with its slope.
+        let sampleSpan = rigWidth * 0.28
+        let yLeft = frontDriftY(at: cx - sampleSpan, size: size, height: frontHeight)
+        let yRight = frontDriftY(at: cx + sampleSpan, size: size, height: frontHeight)
+        let groundY = (yLeft + yRight) / 2 + rigWidth * 0.008
+        let slope = atan2(yRight - yLeft, sampleSpan * 2)
+
+        var rig = context
+        rig.translateBy(x: cx, y: groundY)
+        rig.rotate(by: .radians(slope))
+        SantaSleighArtwork.draw(in: &rig, width: rigWidth, time: still ? 0.35 : elapsed)
+    }
+}
+
+/// Classic Nordic holiday sleigh inspired by the Danish Julebryg illustration: a russet reindeer
+/// with broad antlers trotting right, pulling a golden wooden sled stacked with ribboned gifts and
+/// Santa raising a frothy glass of Christmas brew.
+private enum SantaSleighArtwork {
+    static func draw(in context: inout GraphicsContext, width w: Double, time: Double) {
+        let red = Color(red: 0.93, green: 0.08, blue: 0.13)
+        let gold = Color(red: 0.96, green: 0.57, blue: 0.11)
+        let fur = Color(red: 0.84, green: 0.39, blue: 0.14)
+        let furDark = Color(red: 0.68, green: 0.30, blue: 0.10)
+        let bootBrown = Color(red: 0.76, green: 0.38, blue: 0.14)
+        let skin = Color(red: 0.97, green: 0.60, blue: 0.16)
+        let beer = Color(red: 0.99, green: 0.80, blue: 0.14)
+        let navy = Color(red: 0.11, green: 0.19, blue: 0.37)
+        let snowWhite = Color(red: 0.98, green: 0.99, blue: 1.0)
+
+        let trot = time * 8.5
+        let sleighBob = -abs(sin(trot * 0.5)) * 0.004 * w
+        let deerBob = -abs(sin(trot)) * 0.009 * w
+
+        // 1. Reindeer (right half, facing right — stocky, low-slung Nordic silhouette)
+        var deer = context
+        deer.translateBy(x: 0, y: deerBob)
+
+        // Far-side stubby legs first (slightly darker russet for depth).
+        drawBackLeg(in: &deer, hipX: 0.175 * w, phase: trot + .pi, w: w, color: furDark)
+        drawFrontLeg(in: &deer, hipX: 0.245 * w, phase: trot + .pi, w: w, color: furDark)
+
+        // Near-side stubby legs.
+        drawBackLeg(in: &deer, hipX: 0.098 * w, phase: trot, w: w, color: fur)
+        drawFrontLeg(in: &deer, hipX: 0.305 * w, phase: trot, w: w, color: fur)
+
+        // Broad palmate antlers on top of the reindeer's head.
+        var antlers = Path()
+        antlers.move(to: CGPoint(x: 0.262 * w, y: -0.228 * w))
+        antlers.addLine(to: CGPoint(x: 0.262 * w, y: -0.282 * w))
+        // Upper-left swept tine
+        antlers.move(to: CGPoint(x: 0.272 * w, y: -0.296 * w))
+        antlers.addQuadCurve(to: CGPoint(x: 0.138 * w, y: -0.308 * w),
+                             control: CGPoint(x: 0.205 * w, y: -0.314 * w))
+        // Lower-left swept tine
+        antlers.move(to: CGPoint(x: 0.255 * w, y: -0.272 * w))
+        antlers.addQuadCurve(to: CGPoint(x: 0.102 * w, y: -0.266 * w),
+                             control: CGPoint(x: 0.175 * w, y: -0.280 * w))
+        // Crown middle lobe
+        antlers.move(to: CGPoint(x: 0.265 * w, y: -0.288 * w))
+        antlers.addLine(to: CGPoint(x: 0.298 * w, y: -0.310 * w))
+        // Front upturned lobe
+        antlers.move(to: CGPoint(x: 0.276 * w, y: -0.274 * w))
+        antlers.addQuadCurve(to: CGPoint(x: 0.356 * w, y: -0.300 * w),
+                             control: CGPoint(x: 0.324 * w, y: -0.274 * w))
+        deer.stroke(antlers, with: .color(fur),
+                    style: StrokeStyle(lineWidth: 0.032 * w, lineCap: .round, lineJoin: .round))
+
+        // Chunky reindeer body + long rounded snout + upturned stubby tail.
+        var body = Path()
+        body.move(to: CGPoint(x: 0.022 * w, y: -0.204 * w))  // Tail tip
+        body.addQuadCurve(to: CGPoint(x: 0.125 * w, y: -0.206 * w),
+                          control: CGPoint(x: 0.072 * w, y: -0.194 * w))
+        body.addQuadCurve(to: CGPoint(x: 0.265 * w, y: -0.244 * w),
+                          control: CGPoint(x: 0.195 * w, y: -0.248 * w))
+        // Long oblong snout extending right
+        body.addQuadCurve(to: CGPoint(x: 0.472 * w, y: -0.218 * w),
+                          control: CGPoint(x: 0.378 * w, y: -0.238 * w))
+        // Blunt rounded nose tip
+        body.addQuadCurve(to: CGPoint(x: 0.458 * w, y: -0.150 * w),
+                          control: CGPoint(x: 0.486 * w, y: -0.184 * w))
+        // Underside of jaw back to chest
+        body.addQuadCurve(to: CGPoint(x: 0.315 * w, y: -0.134 * w),
+                          control: CGPoint(x: 0.398 * w, y: -0.136 * w))
+        // Low stocky chest and round belly
+        body.addCurve(to: CGPoint(x: 0.048 * w, y: -0.106 * w),
+                      control1: CGPoint(x: 0.278 * w, y: -0.064 * w),
+                      control2: CGPoint(x: 0.112 * w, y: -0.064 * w))
+        // Rump curve back up to tail tip
+        body.addQuadCurve(to: CGPoint(x: 0.022 * w, y: -0.204 * w),
+                          control: CGPoint(x: 0.012 * w, y: -0.162 * w))
+        body.closeSubpath()
+        deer.fill(body, with: .color(fur))
+
+        // Tiny dark eye on the snout.
+        let deerEyeR = 0.0055 * w
+        deer.fill(
+            Path(ellipseIn: CGRect(x: 0.322 * w - deerEyeR, y: -0.220 * w - deerEyeR,
+                                   width: deerEyeR * 2, height: deerEyeR * 2)),
+            with: .color(Color(red: 0.15, green: 0.08, blue: 0.05))
+        )
+
+        // Golden harness collar over shoulder + shaft back to Santa's hand.
+        var collar = Path()
+        collar.move(to: CGPoint(x: 0.198 * w, y: -0.232 * w))
+        collar.addLine(to: CGPoint(x: 0.188 * w, y: -0.138 * w))
+        deer.stroke(collar, with: .color(gold), style: StrokeStyle(lineWidth: 0.044 * w, lineCap: .round))
+
+        var shaft = Path()
+        shaft.move(to: CGPoint(x: -0.142 * w, y: -0.132 * w + sleighBob - deerBob))
+        shaft.addLine(to: CGPoint(x: 0.338 * w, y: -0.136 * w))
+        deer.stroke(shaft, with: .color(gold), style: StrokeStyle(lineWidth: 0.022 * w, lineCap: .round))
+
+        // 2. Sleigh, Stacked Gifts & Santa (left half)
+        var sled = context
+        sled.translateBy(x: 0, y: sleighBob)
+
+        // Five ribboned Nordic parcels stacked at the back of the sled.
+        drawParcel(in: &sled, rect: CGRect(x: -0.472 * w, y: -0.298 * w, width: 0.092 * w, height: 0.076 * w),
+                   radius: 0.024 * w, fill: gold, ribbon: red, ribbonWidth: 0.012 * w)
+        drawParcel(in: &sled, rect: CGRect(x: -0.474 * w, y: -0.226 * w, width: 0.094 * w, height: 0.068 * w),
+                   radius: 0.016 * w, fill: snowWhite, ribbon: navy, ribbonWidth: 0.007 * w)
+        drawParcel(in: &sled, rect: CGRect(x: -0.474 * w, y: -0.162 * w, width: 0.094 * w, height: 0.082 * w),
+                   radius: 0.022 * w, fill: red, ribbon: snowWhite, ribbonWidth: 0.013 * w)
+        drawParcel(in: &sled, rect: CGRect(x: -0.384 * w, y: -0.248 * w, width: 0.088 * w, height: 0.068 * w),
+                   radius: 0.016 * w, fill: snowWhite, ribbon: navy, ribbonWidth: 0.009 * w)
+        drawParcel(in: &sled, rect: CGRect(x: -0.388 * w, y: -0.182 * w, width: 0.092 * w, height: 0.092 * w),
+                   radius: 0.024 * w, fill: snowWhite, ribbon: gold, ribbonWidth: 0.012 * w)
+
+        // Santa's brown boots tucked into the sleigh's front curl.
+        var boots = Path()
+        boots.addRoundedRect(in: CGRect(x: -0.132 * w, y: -0.088 * w, width: 0.052 * w, height: 0.062 * w),
+                             cornerSize: CGSize(width: 0.020 * w, height: 0.020 * w))
+        boots.addEllipse(in: CGRect(x: -0.102 * w, y: -0.096 * w, width: 0.034 * w, height: 0.064 * w))
+        sled.fill(boots, with: .color(bootBrown))
+
+        // Lower white mitten holding the harness shaft.
+        let leftMittenR = 0.021 * w
+        sled.fill(
+            Path(ellipseIn: CGRect(x: -0.144 * w - leftMittenR, y: -0.132 * w - leftMittenR,
+                                   width: leftMittenR * 2, height: leftMittenR * 1.8)),
+            with: .color(snowWhite)
+        )
+
+        // Golden wooden sleigh runner & side-body (runner curls neatly in front of the boots, well
+        // below the harness shaft, matching the classic illustration).
+        var runner = Path()
+        runner.move(to: CGPoint(x: -0.418 * w, y: -0.014 * w))
+        runner.addLine(to: CGPoint(x: -0.078 * w, y: -0.014 * w))
+        runner.addArc(
+            center: CGPoint(x: -0.078 * w, y: -0.056 * w),
+            radius: 0.042 * w,
+            startAngle: .degrees(90),
+            endAngle: .degrees(-72),
+            clockwise: true
+        )
+        sled.stroke(runner, with: .color(gold), style: StrokeStyle(lineWidth: 0.026 * w, lineCap: .round))
+
+        sled.fill(
+            Path(roundedRect: CGRect(x: -0.448 * w, y: -0.092 * w, width: 0.165 * w, height: 0.030 * w),
+                 cornerRadius: 0.014 * w),
+            with: .color(gold)
+        )
+        sled.fill(
+            Path(CGRect(x: -0.392 * w, y: -0.072 * w, width: 0.030 * w, height: 0.059 * w)),
+            with: .color(gold)
+        )
+
+        var sleighBody = Path()
+        sleighBody.move(to: CGPoint(x: -0.296 * w, y: -0.014 * w))
+        sleighBody.addLine(to: CGPoint(x: -0.296 * w, y: -0.092 * w))
+        sleighBody.addLine(to: CGPoint(x: -0.382 * w, y: -0.092 * w))
+        sleighBody.addLine(to: CGPoint(x: -0.382 * w, y: -0.136 * w))
+        sleighBody.addLine(to: CGPoint(x: -0.228 * w, y: -0.136 * w))
+        sleighBody.addLine(to: CGPoint(x: -0.128 * w, y: -0.018 * w))
+        sleighBody.closeSubpath()
+        sled.fill(sleighBody, with: .color(gold))
+
+        // Santa's red coat and seated legs overlapping the sled's sloping seat down to his boots.
+        var suit = Path()
+        suit.move(to: CGPoint(x: -0.304 * w, y: -0.240 * w))
+        suit.addQuadCurve(to: CGPoint(x: -0.300 * w, y: -0.136 * w),
+                          control: CGPoint(x: -0.316 * w, y: -0.188 * w))
+        suit.addLine(to: CGPoint(x: -0.228 * w, y: -0.136 * w))
+        suit.addLine(to: CGPoint(x: -0.136 * w, y: -0.038 * w))
+        suit.addLine(to: CGPoint(x: -0.114 * w, y: -0.078 * w))
+        suit.addQuadCurve(to: CGPoint(x: -0.192 * w, y: -0.162 * w),
+                          control: CGPoint(x: -0.150 * w, y: -0.128 * w))
+        suit.addLine(to: CGPoint(x: -0.188 * w, y: -0.236 * w))
+        suit.closeSubpath()
+        sled.fill(suit, with: .color(red))
+
+        // Frothy glass of golden Christmas brew held proudly aloft!
+        let beerBob = 0.004 * w * sin(trot)
+        let gx = -0.116 * w
+        let gy = -0.194 * w + beerBob
+        var glass = Path()
+        glass.move(to: CGPoint(x: gx - 0.012 * w, y: gy - 0.006 * w))
+        glass.addLine(to: CGPoint(x: gx - 0.019 * w, y: gy - 0.058 * w))
+        glass.addLine(to: CGPoint(x: gx + 0.019 * w, y: gy - 0.058 * w))
+        glass.addLine(to: CGPoint(x: gx + 0.012 * w, y: gy - 0.006 * w))
+        glass.closeSubpath()
+        sled.fill(glass, with: .color(beer))
+        sled.stroke(glass, with: .color(snowWhite.opacity(0.85)), lineWidth: max(1.0, 0.004 * w))
+
+        // Fluffy multi-puff white foam crown on top of the beer.
+        var foam = Path()
+        let foamPuffs: [(Double, Double, Double)] = [
+            (-0.014, -0.062, 0.012), (0.0, -0.060, 0.013), (0.014, -0.062, 0.012),
+            (-0.007, -0.074, 0.013), (0.008, -0.075, 0.012), (0.0, -0.083, 0.011),
+        ]
+        for (fx, fy, fr) in foamPuffs {
+            let r = fr * w
+            foam.addEllipse(in: CGRect(x: gx + fx * w - r, y: gy + fy * w - r, width: r * 2, height: r * 2))
+        }
+        sled.fill(foam, with: .color(snowWhite))
+
+        // Santa's raised right sleeve & round white mitten clasping the glass.
+        var arm = Path()
+        arm.move(to: CGPoint(x: -0.242 * w, y: -0.198 * w))
+        arm.addQuadCurve(to: CGPoint(x: gx - 0.016 * w, y: gy + 0.014 * w),
+                         control: CGPoint(x: -0.175 * w, y: -0.152 * w))
+        sled.stroke(arm, with: .color(red), style: StrokeStyle(lineWidth: 0.048 * w, lineCap: .round))
+
+        let mittenR = 0.025 * w
+        sled.fill(
+            Path(ellipseIn: CGRect(x: gx - mittenR * 0.95, y: gy - mittenR * 0.85,
+                                   width: mittenR * 2.0, height: mittenR * 1.9)),
+            with: .color(snowWhite)
+        )
+
+        // Santa's face & big cheerful bulbous nose.
+        var nose = Path()
+        nose.addEllipse(in: CGRect(x: -0.248 * w, y: -0.284 * w, width: 0.058 * w, height: 0.046 * w))
+        nose.move(to: CGPoint(x: -0.215 * w, y: -0.282 * w))
+        nose.addQuadCurve(to: CGPoint(x: -0.148 * w, y: -0.254 * w),
+                          control: CGPoint(x: -0.160 * w, y: -0.280 * w))
+        nose.addQuadCurve(to: CGPoint(x: -0.215 * w, y: -0.240 * w),
+                          control: CGPoint(x: -0.162 * w, y: -0.232 * w))
+        nose.closeSubpath()
+        sled.fill(nose, with: .color(skin))
+
+        let santaEyeR = 0.0045 * w
+        sled.fill(
+            Path(ellipseIn: CGRect(x: -0.202 * w - santaEyeR, y: -0.271 * w - santaEyeR,
+                                   width: santaEyeR * 2, height: santaEyeR * 2)),
+            with: .color(.black)
+        )
+
+        // Fluffy white hair & flowing beard.
+        var beard = Path()
+        let beardPuffs: [(Double, Double, Double)] = [
+            (-0.268, -0.264, 0.026), (-0.246, -0.244, 0.026), (-0.215, -0.240, 0.022),
+            (-0.236, -0.216, 0.028), (-0.202, -0.214, 0.026), (-0.184, -0.192, 0.020),
+        ]
+        for (bx, by, br) in beardPuffs {
+            let r = br * w
+            beard.addEllipse(in: CGRect(x: bx * w - r, y: by * w - r, width: r * 2, height: r * 1.85))
+        }
+        sled.fill(beard, with: .color(snowWhite))
+
+        // Swept-back red Santa cap + white pom-pom.
+        let capTipY = -0.308 * w + 0.005 * w * sin(trot + 1)
+        var cap = Path()
+        cap.move(to: CGPoint(x: -0.288 * w, y: -0.276 * w))
+        cap.addQuadCurve(to: CGPoint(x: -0.352 * w, y: capTipY),
+                         control: CGPoint(x: -0.315 * w, y: -0.292 * w))
+        cap.addQuadCurve(to: CGPoint(x: -0.208 * w, y: -0.282 * w),
+                         control: CGPoint(x: -0.280 * w, y: -0.342 * w))
+        cap.closeSubpath()
+        sled.fill(cap, with: .color(red))
+
+        let pomR = 0.018 * w
+        sled.fill(
+            Path(ellipseIn: CGRect(x: -0.362 * w - pomR, y: capTipY - pomR, width: pomR * 2, height: pomR * 2)),
+            with: .color(snowWhite)
+        )
+    }
+
+    private static func drawParcel(
+        in context: inout GraphicsContext,
+        rect: CGRect,
+        radius: Double,
+        fill: Color,
+        ribbon: Color,
+        ribbonWidth: Double
+    ) {
+        let shape = Path(roundedRect: rect, cornerRadius: radius)
+        context.fill(shape, with: .color(fill))
+        var clipped = context
+        clipped.clip(to: shape)
+        var cross = Path()
+        cross.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        cross.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        cross.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        cross.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        clipped.stroke(cross, with: .color(ribbon), lineWidth: ribbonWidth)
+    }
+
+    private static func drawBackLeg(in context: inout GraphicsContext, hipX: Double, phase: Double, w: Double, color: Color) {
+        let s = sin(phase)
+        let hip = CGPoint(x: hipX, y: -0.095 * w)
+        let hock = CGPoint(x: hipX - (0.012 - 0.020 * s) * w, y: -0.032 * w - max(0, -s) * 0.018 * w)
+        let hoof = CGPoint(x: hock.x - 0.042 * w, y: hock.y - (0.012 + max(0, -s) * 0.018) * w)
+        var leg = Path()
+        leg.move(to: hip)
+        leg.addLine(to: hock)
+        leg.addLine(to: hoof)
+        context.stroke(leg, with: .color(color),
+                       style: StrokeStyle(lineWidth: 0.035 * w, lineCap: .round, lineJoin: .round))
+    }
+
+    private static func drawFrontLeg(in context: inout GraphicsContext, hipX: Double, phase: Double, w: Double, color: Color) {
+        let s = sin(phase)
+        let hip = CGPoint(x: hipX, y: -0.095 * w)
+        let knee = CGPoint(x: hipX + (0.036 + 0.024 * s) * w, y: -0.056 * w - max(0, s) * 0.018 * w)
+        let hoof = CGPoint(x: knee.x + (s >= 0 ? -0.004 : -0.038) * w, y: -0.012 * w - max(0, s) * 0.014 * w)
+        var leg = Path()
+        leg.move(to: hip)
+        leg.addLine(to: knee)
+        leg.addLine(to: hoof)
+        context.stroke(leg, with: .color(color),
+                       style: StrokeStyle(lineWidth: 0.035 * w, lineCap: .round, lineJoin: .round))
     }
 }
 
