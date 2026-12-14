@@ -17,6 +17,12 @@ ENTITLEMENTS_PATH="$ROOT_DIR/Resources/FullscreenReminder.entitlements"
 # Codesigning configuration
 CODESIGN_IDENTITY_DEFAULT="Developer ID Application: LARS PEHRSSON (XX2RQ3WPAH)"
 CODESIGN_IDENTITY="${CODESIGN_IDENTITY:-$CODESIGN_IDENTITY_DEFAULT}"
+# Signing from a certificate file instead of the keychain (CI): with both set, the app and DMG are
+# signed by rcodesign (https://github.com/indygreg/apple-platform-rs), which needs no keychain and
+# so no login session. The self-hosted runner's user never logs in.
+CODESIGN_P12_FILE="${CODESIGN_P12_FILE:-}"
+CODESIGN_P12_PASSWORD_FILE="${CODESIGN_P12_PASSWORD_FILE:-}"
+RCODESIGN="${RCODESIGN:-rcodesign}"
 SKIP_CODESIGN="${SKIP_CODESIGN:-}"
 
 # Packaging options
@@ -60,6 +66,8 @@ Environment Variables:
   CREATE_DMG=1              Create a DMG installer in addition to the ZIP
   SKIP_CODESIGN=1           Skip the codesigning and verification steps
   CODESIGN_IDENTITY="..."   Override the default codesigning identity
+  CODESIGN_P12_FILE=... CODESIGN_P12_PASSWORD_FILE=...
+                            Sign with rcodesign from this .p12 instead of codesign and the keychain
   UNIVERSAL=1               Build a universal (arm64 + x86_64) binary
   NOTARIZE=1                Notarize and staple the app (and DMG). Needs either
                               NOTARY_PROFILE=<notarytool keychain profile>, or
@@ -189,6 +197,12 @@ sign_app() {
         return 0
     fi
 
+    if [ -n "$CODESIGN_P12_FILE" ]; then
+        sign_app_from_p12 "$app_path" || return 1
+        verify_signature "$app_path"
+        return
+    fi
+
     info "Signing app with identity: $CODESIGN_IDENTITY"
     local base_args=("--force" "--options" "runtime" "--sign" "$CODESIGN_IDENTITY")
     # A secure timestamp needs a real identity; ad-hoc ("-") signing can't have one.
@@ -217,6 +231,35 @@ sign_app() {
         return 1
     fi
 
+    verify_signature "$app_path"
+}
+
+# rcodesign signs the bundle and everything in it, inside out, with the hardened runtime and a
+# timestamp (--for-notarization). The app gets its entitlements; Sparkle's Downloader service keeps
+# whatever entitlements Sparkle gave it, as codesign's --preserve-metadata=entitlements did.
+sign_app_from_p12() {
+    local app_path="$1"
+    check_dependency "$RCODESIGN"
+    info "Signing app with rcodesign from $(basename "$CODESIGN_P12_FILE")"
+    local args=(sign --p12-file "$CODESIGN_P12_FILE" --p12-password-file "$CODESIGN_P12_PASSWORD_FILE" --for-notarization)
+    [ -f "$ENTITLEMENTS_PATH" ] && args+=(--entitlements-xml-file "$ENTITLEMENTS_PATH")
+
+    local downloader="Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Downloader.xpc"
+    local kept="$OUT_DIR/.downloader-entitlements.plist"
+    rm -f "$kept"
+    if [ -d "$app_path/$downloader" ]; then
+        codesign -d --entitlements - --xml "$app_path/$downloader" > "$kept" 2>/dev/null || true
+        if [ -s "$kept" ] && ! grep -q '<dict></dict>\|<dict/>' "$kept"; then
+            args+=(--entitlements-xml-file "$downloader:$kept")
+        fi
+    fi
+
+    "$RCODESIGN" "${args[@]}" "$app_path" || { error "rcodesign failed"; rm -f "$kept"; return 1; }
+    rm -f "$kept"
+}
+
+verify_signature() {
+    local app_path="$1"
     info "Verifying code signature"
     if ! codesign --verify --deep --strict --verbose=2 "$app_path"; then
         error "Code signature verification failed"
@@ -327,8 +370,13 @@ package_dmg() {
     rm -rf "$staging_dir"
 
     if [ -z "$SKIP_CODESIGN" ]; then
-        info "Signing DMG"
-        codesign --force --timestamp --sign "$CODESIGN_IDENTITY" "$dmg_path"
+        # rcodesign's DMG signatures fail codesign's own check, so with a certificate file the DMG
+        # stays unsigned: Apple notarizes it all the same (the app inside is signed) and the
+        # ticket is stapled to it, which is what Gatekeeper looks at.
+        if [ -z "$CODESIGN_P12_FILE" ]; then
+            info "Signing DMG"
+            codesign --force --timestamp --sign "$CODESIGN_IDENTITY" "$dmg_path"
+        fi
         if [ "$NOTARIZE" = "1" ]; then
             notarize_file "$dmg_path"
             info "Stapling notarization ticket to DMG"
