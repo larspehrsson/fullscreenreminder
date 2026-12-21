@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Backdrop and colours for the full-screen reminder. Every style except Classic is drawn by
@@ -355,11 +356,20 @@ struct ChristmasBackground: View {
     /// random 1–5 s, picks a random direction, and returns the other way every 15–30 s.
     @State private var appeared: Double?
     @State private var sleighSeed = UInt64.random(in: 1...UInt64.max)
+    @State private var lastSleighSoundPass: Int?
+    @State private var sleighSound: NSSound?
 
     var body: some View {
         AnimatedBackground { t, size in
             let elapsed = t == 0 ? 0 : max(t - (appeared ?? t), 0)
             let driftDepth = t == 0 ? 0.7 : SnowDrift.depth(after: elapsed)
+            let activePass: Int? = {
+                guard t != 0,
+                      let journey = SnowDrift.activeSleighJourney(elapsed: elapsed, sleighSeed: sleighSeed, still: false),
+                      journey.progress >= 0.02
+                else { return nil }
+                return journey.passIndex
+            }()
             ZStack {
                 // Night sky fading down to deep pine green.
                 LinearGradient(
@@ -384,12 +394,30 @@ struct ChristmasBackground: View {
                 Snowfall(time: t)
                 SnowDrift(depth: driftDepth, elapsed: elapsed, still: t == 0, sleighSeed: sleighSeed)
             }
+            .onChange(of: activePass) { _, pass in
+                guard let pass, pass != lastSleighSoundPass else { return }
+                lastSleighSoundPass = pass
+                playSleighJingle()
+            }
         }
         .onAppear {
             if appeared == nil {
                 appeared = Date().timeIntervalSinceReferenceDate
             }
         }
+        .onDisappear {
+            sleighSound?.stop()
+            sleighSound = nil
+        }
+    }
+
+    private func playSleighJingle() {
+        guard let url = Bundle.main.url(forResource: "jingle-bells", withExtension: "mp3"),
+              let sound = NSSound(contentsOf: url, byReference: true)
+        else { return }
+        sleighSound?.stop()
+        sleighSound = sound
+        sound.play()
     }
 }
 
@@ -512,21 +540,25 @@ private struct SnowDrift: View {
         ))
     }
 
-    private func activeSleighJourney() -> (progress: Double, direction: Double)? {
+    static func activeSleighJourney(
+        elapsed: Double,
+        sleighSeed: UInt64,
+        still: Bool
+    ) -> (passIndex: Int, progress: Double, direction: Double)? {
         if still {
-            return (0.62, 1.0)
+            return (-1, 0.62, 1.0)
         }
         var rng = SeededRandom(seed: sleighSeed)
         var direction: Double = rng.next() < 0.5 ? 1.0 : -1.0
         var start = 1.0 + rng.next() * 4.0  // 1–5 s initial wait
         // Guard upper bound (~2 hours of crossings) so corrupt timestamps can never loop forever.
-        for _ in 0..<300 {
+        for passIndex in 0..<300 {
             if elapsed < start {
                 return nil
             }
             let end = start + Self.crossingDuration
             if elapsed <= end {
-                return ((elapsed - start) / Self.crossingDuration, direction)
+                return (passIndex, (elapsed - start) / Self.crossingDuration, direction)
             }
             start = end + 15.0 + rng.next() * 15.0  // Return the other way 15–30 s later
             direction = -direction
@@ -536,7 +568,9 @@ private struct SnowDrift: View {
 
     private func drawSleighPass(in context: inout GraphicsContext, size: CGSize, frontHeight: Double) {
         let rigWidth = min(size.width * 0.30, size.height * 0.48)
-        guard rigWidth > 20, let journey = activeSleighJourney() else { return }
+        guard rigWidth > 20,
+              let journey = Self.activeSleighJourney(elapsed: elapsed, sleighSeed: sleighSeed, still: still)
+        else { return }
 
         let margin = rigWidth * 0.56
         let leftEdge = -margin

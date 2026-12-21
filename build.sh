@@ -180,6 +180,8 @@ build_project() {
         [ -f "$ROOT_DIR/Resources/$png.png" ] && cp "$ROOT_DIR/Resources/$png.png" "$app_dir/Contents/Resources/$png.png"
     done
 
+    [ -f "$ROOT_DIR/Resources/jingle-bells.mp3" ] && cp "$ROOT_DIR/Resources/jingle-bells.mp3" "$app_dir/Contents/Resources/jingle-bells.mp3"
+
     # Sparkle (in-app updates) is a dynamic framework, found through the @executable_path/../Frameworks rpath.
     if [ -d "$bin_path/Sparkle.framework" ]; then
         mkdir -p "$app_dir/Contents/Frameworks"
