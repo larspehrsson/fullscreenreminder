@@ -847,8 +847,14 @@ private enum SantaSleighArtwork {
     private static func drawBackLeg(in context: inout GraphicsContext, hipX: Double, phase: Double, w: Double, color: Color) {
         let s = sin(phase)
         let hip = CGPoint(x: hipX, y: -0.095 * w)
-        let hock = CGPoint(x: hipX - (0.012 - 0.020 * s) * w, y: -0.032 * w - max(0, -s) * 0.018 * w)
-        let hoof = CGPoint(x: hock.x - 0.042 * w, y: hock.y - (0.012 + max(0, -s) * 0.018) * w)
+        let hock = CGPoint(
+            x: hipX - (0.022 - 0.018 * s) * w,
+            y: -0.052 * w - max(0, -s) * 0.010 * w
+        )
+        let hoof = CGPoint(
+            x: hock.x + (0.004 + 0.012 * s) * w,
+            y: -0.012 * w - max(0, -s) * 0.014 * w
+        )
         var leg = Path()
         leg.move(to: hip)
         leg.addLine(to: hock)
