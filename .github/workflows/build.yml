@@ -36,6 +36,14 @@ jobs:
     # public, and a pull request from a fork must never run its code on that Mac.
     runs-on: ${{ github.event_name == 'pull_request' && 'macos-15' || fromJSON('["self-hosted", "macOS", "ARM64"]') }}
     steps:
+      # Lars's Mac goes to sleep when nobody uses it. GitHub then loses the job, and refuses its
+      # files. This stops with the job's own process ($PPID), or after an hour at the latest.
+      - name: Keep the Mac awake
+        run: |
+          caffeinate -is -t 3600 -w $PPID > /dev/null 2>&1 &
+          sleep 1
+          kill -0 $! || echo "::warning::Could not keep the Mac awake. The build fails if it goes to sleep"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Version
